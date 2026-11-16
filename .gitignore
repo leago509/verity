@@ -21,3 +21,5 @@ verity_chroma_db/
 
 # Audio test files
 *.opus
+
+celerybeat-schedule*

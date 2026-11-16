@@ -2,16 +2,40 @@ import os
 
 import redis
 from fastapi import FastAPI
-from sqlalchemy import create_engine, text
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
-DATABASE_URL = os.environ["DATABASE_URL"]
+from .auth import router as auth_router
+from .db import engine
+from .integrations import router as integrations_router
+from .meetings import router as meetings_router
+
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 CHROMA_HOST = os.environ.get("CHROMA_HOST", "localhost")
 CHROMA_PORT = int(os.environ.get("CHROMA_PORT", "8000"))
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+# Origins the browser frontend may call from. Vite uses 5173, Create React App uses 3000.
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"
+    ).split(",")
+    if o.strip()
+]
 
 app = FastAPI(title="Verity API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_router)
+app.include_router(meetings_router)
+app.include_router(integrations_router)
 
 
 @app.get("/")
