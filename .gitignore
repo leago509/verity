@@ -12,5 +12,14 @@ recordings/
 *.mp4
 *.m4a
 *.wav
+# AI model caches and local databases
+.ollama/
+chroma_db/
+verity_chroma_db/
+*.sqlite3
+*.db
+
+# Audio test files
+*.opus
 
 celerybeat-schedule*
