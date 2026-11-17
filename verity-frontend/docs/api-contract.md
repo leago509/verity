@@ -9,17 +9,20 @@ Errors: FastAPI style `{ "detail": "message" }`.
 
 | Method | Path | Body / response (proposed) |
 |---|---|---|
-| POST | /auth/register | `{name,email,password}` -> `{token, user:{user_id,name,email}}` |
-| POST | /auth/login | `{email,password}` -> `{token, user}`. 401 on bad credentials; account locks after 5 failures (UC-01) |
-| POST | /auth/logout | -> 204 |
-| POST | /upload | multipart: `file`, `title`, `segment_index`, `segment_total`, optional `meeting_id` -> **202** `{job_id, meeting_id}`. MP3/MP4/WAV only |
-| GET | /meetings | -> `MeetingSummary[]` (only the caller's meetings) |
-| GET | /meetings/{id} | -> `MeetingDetail` (see `src/types.ts`): minutes, action_items, claims (+evidence), transcript, media_url |
-| GET | /meetings/{id}/transcript/download | -> text file with speaker labels + timestamps |
-| GET | /meetings/{id}/pdf | -> PDF report |
-| WSS | /ws/meetings/{id} | client sends `{type:"auth", token}` first; server then streams `ProgressEvent` `{status, segments_transcribed?, segments_total?, message?}` |
+| POST | /auth/register | `{name?,email,password}` -> **201** `{token, access_token, token_type, user:{id,user_id,name,email}}`. `name` is optional (defaults to the email prefix). 409 if the email exists |
+| POST | /auth/login | `{email,password}` -> same shape as register. 401 on bad credentials. After 5 wrong passwords the account is locked for 15 minutes (**423**, UC-01) |
+| POST | /auth/logout | -> 204 (tokens are stateless; the client discards its token) |
+| GET | /auth/me | -> `{id,user_id,name,email}` |
+| POST | /upload | multipart: `file`, `title`, `segment_index`, `segment_total`, optional `meeting_id` -> **202** `{job_id, meeting_id}`. Part 0 creates the meeting; later parts send its `meeting_id`. Processing starts when all `segment_total` parts have arrived. 415 for unsupported types, 413 over `MAX_UPLOAD_MB` |
+| GET | /meetings | -> `MeetingSummary[]` (only the caller's meetings, newest first) |
+| GET | /meetings/{id} | -> `MeetingDetail` (see `src/types.ts`): minutes, action_items, claims (+evidence), transcript. `media_url` is always `null` for now. 404 for other people's meetings |
+| GET | /meetings/{id}/transcript/download | -> text file, one line per segment: `[mm:ss] Speaker: text` |
+| GET | /meetings/{id}/pdf | **501** until PDF export is built |
+| WSS | /ws/meetings/{id} | client sends `{type:"auth", token}` first; server streams `ProgressEvent` `{status, segments_total?, message?}` whenever the status changes, then closes on `COMPLETE`/`FAILED`. Close codes: 4401 not authenticated, 4404 not found |
 
-Meeting `status` values (state machine, Fig 3.8):
+IDs are numeric in the database and sent to the frontend as strings (`"12"`).
+
+Meeting `status` values reported by the API (internal pipeline names such as `uploading`, `processing`, `done` are mapped in `backend/app/meetings.py`):
 `WAITING_RECORDING, DOWNLOADING, PENDING, TRANSCRIBING, GENERATING, VERIFYING, COMPLETE, FAILED`
 
 Claim `classification`: `SUPPORTED | PARTIALLY_SUPPORTED | UNSUPPORTED`.

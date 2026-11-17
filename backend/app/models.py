@@ -2,6 +2,7 @@
 
 Pipeline status values for Meeting.status, in order:
   (google_meet meetings start as "downloading" while the recording is fetched from Drive)
+  (multi-part uploads sit in "uploading" until every part has arrived)
   uploaded -> transcribing -> diarizing -> indexing -> summarising -> verifying -> done
   (or "failed", with the reason in Meeting.error)
 
@@ -35,6 +36,10 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
+    name: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    # Account lockout after repeated wrong passwords (see auth.py)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     meetings: Mapped[list["Meeting"]] = relationship(back_populates="owner")
@@ -62,6 +67,11 @@ class Meeting(Base):
     )
 
     owner: Mapped["User"] = relationship(back_populates="meetings")
+    parts: Mapped[list["MeetingPart"]] = relationship(
+        back_populates="meeting",
+        cascade="all, delete-orphan",
+        order_by="MeetingPart.idx",
+    )
     segments: Mapped[list["TranscriptSegment"]] = relationship(
         back_populates="meeting",
         cascade="all, delete-orphan",
@@ -70,6 +80,23 @@ class Meeting(Base):
     statements: Mapped[list["Statement"]] = relationship(
         back_populates="meeting", cascade="all, delete-orphan"
     )
+
+
+class MeetingPart(Base):
+    """One uploaded recording file. A meeting can be uploaded in several ordered parts."""
+
+    __tablename__ = "meeting_parts"
+    __table_args__ = (UniqueConstraint("meeting_id", "idx"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    meeting_id: Mapped[int] = mapped_column(
+        ForeignKey("meetings.id", ondelete="CASCADE"), index=True
+    )
+    idx: Mapped[int] = mapped_column(Integer)  # 0-based order within the meeting
+    file_path: Mapped[str] = mapped_column(String(512))
+    original_filename: Mapped[str | None] = mapped_column(String(255))
+
+    meeting: Mapped["Meeting"] = relationship(back_populates="parts")
 
 
 class TranscriptSegment(Base):
