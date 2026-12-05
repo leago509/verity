@@ -80,6 +80,10 @@ services:
       CHROMA_HOST: chroma
       CHROMA_PORT: "8000"
       UPLOAD_DIR: /data/uploads
+      MODEL_CACHE_DIR: /models
+      WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-}
+      WHISPER_PROMPT: ${WHISPER_PROMPT:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/integrations/google-meet/callback}
@@ -89,6 +93,7 @@ services:
     volumes:
       - ./backend:/app
       - uploads_data:/data/uploads
+      - models_data:/models  # speech models are downloaded once and kept here
     # Runs the background jobs (later: transcription, summaries, hallucination check).
     command: celery -A app.celery_app worker --loglevel=info --concurrency=1
     depends_on:
@@ -111,6 +116,7 @@ services:
         condition: service_healthy
 
 volumes:
+  models_data:
   postgres_data:
   redis_data:
   chroma_data:

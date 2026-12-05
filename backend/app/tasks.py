@@ -1,27 +1,33 @@
 """Background jobs. The worker runs these, not the API.
 
-For now the pipeline is a single placeholder step that marks the meeting done.
-Each AI stage (transcribe, speakers, index, summarise, verify) will be added to
-process_meeting one at a time, updating Meeting.status as it goes:
+process_meeting runs the AI stages in order, updating Meeting.status as it goes:
 
-    uploaded -> transcribing -> diarizing -> indexing -> summarising -> verifying -> done
+    uploaded -> processing (prepare audio) -> transcribing -> ... -> done
+
+Built so far: prepare audio, transcribe. Still to add: speakers (diarizing), indexing,
+summarising, verifying. Add each one between "transcribing" and "done".
 """
 
 import logging
 import os
+import shutil
 import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from . import google_api
 from .celery_app import celery_app
 from .db import SessionLocal
-from .models import GoogleConnection, Meeting, RecordingIngestion
+from .models import GoogleConnection, Meeting, RecordingIngestion, TranscriptSegment
+from .pipeline import PipelineError, audio, transcribe
 
 log = logging.getLogger(__name__)
+
+# Scratch space for the converted audio. Deleted when each meeting finishes.
+WORK_DIR = Path(os.environ.get("WORK_DIR", os.environ.get("UPLOAD_DIR", "/data/uploads") + "/work"))
 
 
 def set_status(db, meeting: Meeting, status: str, error: str | None = None) -> None:
@@ -34,24 +40,50 @@ def set_status(db, meeting: Meeting, status: str, error: str | None = None) -> N
 @celery_app.task(name="process_meeting")
 def process_meeting(meeting_id: int) -> None:
     db = SessionLocal()
+    work = WORK_DIR / str(meeting_id)
     try:
         meeting = db.get(Meeting, meeting_id)
         if meeting is None:
             log.warning("meeting %s no longer exists, skipping", meeting_id)
             return
 
+        # Stage 1: merge the uploaded part(s) into one clean WAV file
         set_status(db, meeting, "processing")
+        part_files = [Path(p.file_path) for p in meeting.parts] or [Path(meeting.file_path)]
+        wav = work / "audio.wav"
+        duration = audio.prepare_audio(part_files, wav)
+        log.info("meeting %s: %.0fs of audio", meeting_id, duration)
 
-        # --- AI stages will be added here, one at a time ---
+        # Stage 2: speech to text
+        set_status(db, meeting, "transcribing")
+        segments = transcribe.transcribe(wav)
+        if not segments:
+            raise PipelineError("No speech was detected in the recording")
+        # Replace, never append: a retried job must not duplicate the transcript
+        db.execute(delete(TranscriptSegment).where(TranscriptSegment.meeting_id == meeting_id))
+        db.add_all(
+            TranscriptSegment(meeting_id=meeting_id, idx=i, start_s=s.start, end_s=s.end, text=s.text)
+            for i, s in enumerate(segments)
+        )
+        db.commit()
+
+        # --- next stages go here: speakers, indexing, summarising, verifying ---
 
         set_status(db, meeting, "done")
-    except Exception as exc:
+    except PipelineError as exc:
+        # A problem with the recording: tell the user why. Not a crash, so no re-raise.
         db.rollback()
         meeting = db.get(Meeting, meeting_id)
         if meeting is not None:
             set_status(db, meeting, "failed", error=str(exc)[:1000])
+    except Exception as exc:
+        db.rollback()
+        meeting = db.get(Meeting, meeting_id)
+        if meeting is not None:
+            set_status(db, meeting, "failed", error=f"Processing failed: {exc}"[:1000])
         raise
     finally:
+        shutil.rmtree(work, ignore_errors=True)
         db.close()
 
 
