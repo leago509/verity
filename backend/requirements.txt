@@ -13,3 +13,4 @@ celery[redis]>=5.4
 requests>=2.32
 google-auth>=2.30
 cryptography>=42
+faster-whisper>=1.0
