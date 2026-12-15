@@ -1,9 +1,13 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import Alert from '../components/Alert';
+import Icon from '../components/Icon';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { validateRecording, MAX_FILE_MB } from '../lib/validation';
 
 export default function UploadPage() {
+  usePageTitle('Upload');
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
@@ -28,7 +32,7 @@ export default function UploadPage() {
   function onDrop(e: DragEvent) {
     e.preventDefault();
     setDragging(false);
-    addFiles(e.dataTransfer.files);
+    if (!uploading) addFiles(e.dataTransfer.files);
   }
 
   function move(i: number, dir: -1 | 1) {
@@ -66,26 +70,32 @@ export default function UploadPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="mb-4 text-2xl font-bold">Upload a recording</h1>
-      <label className="mb-4 block text-sm font-medium">Meeting title
+      <h1 className="text-3xl font-bold">Upload a recording</h1>
+      <p className="mt-1 text-muted">Verity transcribes it, writes the minutes and checks each statement against the transcript.</p>
+
+      <label className="mt-5 block font-semibold">
+        Meeting title
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           disabled={uploading}
-          className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-          placeholder="e.g. Sprint planning"
+          className="field mt-1.5 font-normal"
+          placeholder="For example, Sprint planning"
         />
       </label>
 
       <div
-        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
+        onDragOver={(e) => { e.preventDefault(); if (!uploading) setDragging(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
         onDrop={onDrop}
-        onClick={() => !uploading && inputRef.current?.click()}
-        className={`cursor-pointer rounded-xl border-2 border-dashed bg-white p-10 text-center text-sm ${dragging ? 'border-blue-500 bg-blue-50' : 'border-slate-300'}`}
+        className={`mt-4 flex flex-col items-center rounded-xl border-2 border-dashed px-6 py-5 text-center transition-colors ${dragging ? 'border-primary bg-ok-soft' : 'border-line-strong/60 bg-surface'} ${uploading ? 'opacity-50' : ''}`}
       >
-        <p className="font-medium">Drag and drop recordings here, or click to browse</p>
-        <p className="mt-1 text-slate-500">MP3, MP4 or WAV · up to {MAX_FILE_MB} MB each · add several parts for one meeting</p>
+        <Icon name="upload" className="h-8 w-8 text-primary" />
+        <p className="mt-1.5 text-lg font-semibold">{dragging ? 'Drop to add the recording' : 'Drag recordings here'}</p>
+        <button type="button" disabled={uploading} onClick={() => inputRef.current?.click()} className="btn btn-secondary mt-2">
+          Choose files
+        </button>
+        <p className="mt-2.5 text-muted">MP3, MP4 or WAV, up to {MAX_FILE_MB} MB each. If a meeting was recorded in parts, add them all.</p>
         <input
           ref={inputRef}
           type="file"
@@ -97,42 +107,54 @@ export default function UploadPage() {
       </div>
 
       {errors.length > 0 && (
-        <ul role="alert" className="mt-3 space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-700">
-          {errors.map((er) => <li key={er}>{er}</li>)}
-        </ul>
+        <Alert tone="bad" className="mt-4">
+          <ul className="space-y-1">{errors.map((er) => <li key={er}>{er}</li>)}</ul>
+        </Alert>
       )}
 
       {files.length > 0 && (
-        <ul className="mt-4 space-y-2">
-          {files.map((f, i) => (
-            <li key={`${f.name}-${i}`} className="rounded-lg border bg-white p-3 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate">Part {i + 1}: {f.name} <span className="text-slate-400">({(f.size / 1024 / 1024).toFixed(1)} MB)</span></span>
-                {!uploading && (
-                  <span className="flex shrink-0 gap-1">
-                    <button onClick={() => move(i, -1)} disabled={i === 0} className="rounded border px-2 disabled:opacity-30" aria-label="Move up">↑</button>
-                    <button onClick={() => move(i, 1)} disabled={i === files.length - 1} className="rounded border px-2 disabled:opacity-30" aria-label="Move down">↓</button>
-                    <button onClick={() => setFiles(files.filter((_, k) => k !== i))} className="rounded border px-2 text-red-600" aria-label="Remove">✕</button>
-                  </span>
-                )}
-              </div>
-              {uploading && (
-                <div className="mt-2 h-2 overflow-hidden rounded bg-slate-200">
-                  <div className="h-full bg-blue-600 transition-all" style={{ width: `${Math.round((progress[i] ?? 0) * 100)}%` }} />
+        <ol className="panel mt-4 divide-y divide-line">
+          {files.map((f, i) => {
+            const percent = Math.round((progress[i] ?? 0) * 100);
+            return (
+              <li key={`${f.name}-${i}`} className="px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <Icon name="file" className="h-5 w-5 text-muted" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold" title={f.name}>{f.name}</p>
+                    <p className="text-sm text-muted">
+                      {files.length > 1 && `Part ${i + 1}, `}{(f.size / 1024 / 1024).toFixed(1)} MB
+                    </p>
+                  </div>
+                  {uploading ? (
+                    <span className="font-semibold tabular-nums">{percent}%</span>
+                  ) : (
+                    <span className="flex shrink-0">
+                      {files.length > 1 && (
+                        <>
+                          <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="btn-icon" aria-label={`Move ${f.name} up`}><Icon name="up" className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => move(i, 1)} disabled={i === files.length - 1} className="btn-icon" aria-label={`Move ${f.name} down`}><Icon name="down" className="h-4 w-4" /></button>
+                        </>
+                      )}
+                      <button type="button" onClick={() => setFiles(files.filter((_, k) => k !== i))} className="btn-icon hover:text-bad" aria-label={`Remove ${f.name}`}><Icon name="close" className="h-4 w-4" /></button>
+                    </span>
+                  )}
                 </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                {uploading && (
+                  <div role="progressbar" aria-label={`Uploading ${f.name}`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-1.5 overflow-hidden rounded-full bg-sunken">
+                    <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       )}
 
-      <button
-        onClick={submit}
-        disabled={uploading}
-        className="mt-5 w-full rounded-md bg-slate-900 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-      >
+      <button type="button" onClick={submit} disabled={uploading} className="btn btn-primary mt-4 min-h-12 w-full">
         {uploading ? 'Uploading…' : 'Upload and process'}
       </button>
+      {uploading && <p className="mt-3 text-center text-muted">Keep this page open until the upload finishes.</p>}
     </div>
   );
 }
