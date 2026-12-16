@@ -133,6 +133,21 @@ export const mockApi: Api = {
     const text = (m?.transcript ?? []).map((s) => `[${s.start}s] ${s.speaker}: ${s.text}`).join('\n');
     saveBlob(new Blob([text], { type: 'text/plain' }), `transcript-${id}.txt`);
   },
+  async startRecording(title) {
+    const id = `m${nextId++}`;
+    seed(id, title || 'Live recording', 'WAITING_RECORDING');
+    return { meeting_id: id };
+  },
+  async uploadRecordingChunk() {
+    await delay(150);
+  },
+  async finishRecording(id) {
+    runPipeline(id);
+    return { job_id: `job-${id}`, meeting_id: id };
+  },
+  async cancelRecording() {
+    await delay(100);
+  },
   async getGoogleMeetStatus() {
     await delay();
     return {

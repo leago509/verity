@@ -10,6 +10,7 @@ from .db import engine
 from .integrations import router as integrations_router
 from .meetings import router as meetings_router
 from .meetings import upload_router, ws_router
+from .recordings import router as recordings_router
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 CHROMA_HOST = os.environ.get("CHROMA_HOST", "localhost")
@@ -39,6 +40,7 @@ app.include_router(meetings_router)
 app.include_router(upload_router)
 app.include_router(ws_router)
 app.include_router(integrations_router)
+app.include_router(recordings_router)
 
 
 @app.get("/")
