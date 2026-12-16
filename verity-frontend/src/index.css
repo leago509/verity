@@ -1,3 +1,120 @@
+@import '@fontsource-variable/montserrat';
+@import '@fontsource-variable/source-sans-3';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Colour tokens, as "R G B" so Tailwind can add opacity. Mint (#94CDAD) comes from the logo. */
+@layer base {
+  :root {
+    color-scheme: light;
+    --canvas: 244 247 245;
+    --surface: 255 255 255;
+    --sunken: 236 242 238;
+    --line: 217 226 220;
+    --line-strong: 132 148 139;
+    --ink: 27 38 33;
+    --muted: 84 98 91;
+    --primary: 30 107 75;
+    --primary-hover: 22 84 58;
+    --on-primary: 255 255 255;
+    --mint: 148 205 173;
+    --ok: 30 107 75;
+    --ok-soft: 224 241 231;
+    --warn: 133 83 0;
+    --warn-soft: 252 240 215;
+    --warn-bar: 226 162 58;
+    --bad: 168 49 38;
+    --bad-soft: 252 232 228;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --canvas: 22 30 26;
+    --surface: 30 40 35;
+    --sunken: 40 52 46;
+    --line: 53 67 60;
+    --line-strong: 112 131 121;
+    --ink: 232 239 235;
+    --muted: 166 182 173;
+    --primary: 148 205 173;
+    --primary-hover: 174 221 194;
+    --on-primary: 15 36 26;
+    --mint: 148 205 173;
+    --ok: 148 205 173;
+    --ok-soft: 37 61 49;
+    --warn: 232 192 112;
+    --warn-soft: 62 51 30;
+    --warn-bar: 232 192 112;
+    --bad: 243 164 154;
+    --bad-soft: 69 40 37;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-base text-ink antialiased;
+  }
+
+  h1, h2, h3 {
+    @apply font-display;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-primary;
+  }
+
+  ::selection {
+    @apply bg-mint text-[#12261C];
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-[0.9375rem] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-primary text-primary-on enabled:hover:bg-primary-hover;
+  }
+  /* Links styled as buttons never match :enabled. */
+  a.btn-primary:hover {
+    @apply bg-primary-hover;
+  }
+  .btn-secondary {
+    @apply border border-line-strong/60 bg-surface text-ink hover:bg-sunken;
+  }
+  .btn-icon {
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-30;
+  }
+  .field {
+    @apply w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-base text-ink placeholder:text-muted/80 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60;
+  }
+  .panel {
+    @apply rounded-xl border border-line bg-surface;
+  }
+  .link {
+    @apply font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary;
+  }
+}
+
+/* Page background and text for every page, in both themes.
+   !important so colour classes left on <body> in index.html can never override the theme. */
+html,
+body {
+  background-color: rgb(var(--canvas)) !important;
+  color: rgb(var(--ink)) !important;
+}
+
+/* Light/dark switch: a short crossfade where the browser supports it. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

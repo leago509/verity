@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import MeetingPage from './pages/MeetingPage';
+import NotFoundPage from './pages/NotFoundPage';
 import UploadPage from './pages/UploadPage';
 
 export default function App() {
@@ -18,7 +19,7 @@ export default function App() {
           <Route path="/meetings/:id" element={<MeetingPage />} />
         </Route>
       </Route>
-      <Route path="*" element={<p className="p-6">Page not found.</p>} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

@@ -1,21 +1,34 @@
 import type { MeetingStatus } from '../types';
+import Icon from './Icon';
+import { WorkingWave } from './Waveform';
 
-const STYLES: Record<MeetingStatus, { label: string; cls: string }> = {
-  WAITING_RECORDING: { label: 'Waiting for recording', cls: 'bg-slate-100 text-slate-700' },
-  DOWNLOADING: { label: 'Downloading', cls: 'bg-blue-100 text-blue-800' },
-  PENDING: { label: 'Queued', cls: 'bg-slate-100 text-slate-700' },
-  TRANSCRIBING: { label: 'Transcribing', cls: 'bg-amber-100 text-amber-800' },
-  GENERATING: { label: 'Generating minutes', cls: 'bg-amber-100 text-amber-800' },
-  VERIFYING: { label: 'Verifying claims', cls: 'bg-purple-100 text-purple-800' },
-  COMPLETE: { label: 'Complete', cls: 'bg-green-100 text-green-800' },
-  FAILED: { label: 'Failed', cls: 'bg-red-100 text-red-800' },
+export const STATUS_LABELS: Record<MeetingStatus, string> = {
+  WAITING_RECORDING: 'Waiting for recording',
+  DOWNLOADING: 'Downloading',
+  PENDING: 'Queued',
+  TRANSCRIBING: 'Transcribing',
+  GENERATING: 'Generating minutes',
+  VERIFYING: 'Verifying claims',
+  COMPLETE: 'Complete',
+  FAILED: 'Failed',
 };
 
 export const IN_PROGRESS: MeetingStatus[] = [
   'WAITING_RECORDING', 'DOWNLOADING', 'PENDING', 'TRANSCRIBING', 'GENERATING', 'VERIFYING',
 ];
 
+/** Waiting statuses are still; the wave moves only while a step is actually running. */
+const IDLE: MeetingStatus[] = ['WAITING_RECORDING', 'PENDING'];
+
 export function StatusBadge({ status }: { status: MeetingStatus }) {
-  const { label, cls } = STYLES[status];
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{label}</span>;
+  const tone = status === 'COMPLETE' ? 'text-ok' : status === 'FAILED' ? 'text-bad' : IDLE.includes(status) ? 'text-muted' : 'text-ink';
+  return (
+    <span className={`inline-flex items-center gap-2 whitespace-nowrap font-semibold ${tone}`}>
+      {status === 'COMPLETE' && <Icon name="check" className="h-4 w-4" />}
+      {status === 'FAILED' && <Icon name="alert" className="h-4 w-4" />}
+      {IDLE.includes(status) && <span className="mx-1 h-2 w-2 rounded-full border-2 border-current" aria-hidden="true" />}
+      {IN_PROGRESS.includes(status) && !IDLE.includes(status) && <WorkingWave className="h-4 text-primary" />}
+      <span>{STATUS_LABELS[status]}</span>
+    </span>
+  );
 }
