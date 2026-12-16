@@ -92,6 +92,20 @@ export const realApi: Api = {
   downloadTranscript: (id) => download(`/meetings/${id}/transcript/download`, `transcript-${id}.txt`),
   downloadPdf: (id) => download(`/meetings/${id}/pdf`, `verity-report-${id}.pdf`),
 
+  startRecording: (title) =>
+    json<{ meeting_id: string }>('/recordings', { method: 'POST', body: JSON.stringify({ title }) }),
+  uploadRecordingChunk: async (meetingId, index, chunk) => {
+    await request(`/recordings/${meetingId}/chunks/${index}`, {
+      method: 'PUT',
+      body: chunk,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    });
+  },
+  finishRecording: (meetingId) => json<UploadResult>(`/recordings/${meetingId}/finish`, { method: 'POST' }),
+  cancelRecording: async (meetingId) => {
+    await request(`/recordings/${meetingId}`, { method: 'DELETE' });
+  },
+
   getGoogleMeetStatus: () => json<GoogleMeetStatus>('/integrations/google-meet/status'),
   getGoogleMeetConnectUrl: async () =>
     (await json<{ url: string }>('/integrations/google-meet/connect')).url,
