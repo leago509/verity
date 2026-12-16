@@ -26,6 +26,21 @@ Meeting `status` values reported by the API (internal pipeline names such as `up
 `WAITING_RECORDING, DOWNLOADING, PENDING, TRANSCRIBING, GENERATING, VERIFYING, COMPLETE, FAILED`
 
 Claim `classification`: `SUPPORTED | PARTIALLY_SUPPORTED | UNSUPPORTED`.
+
+How the worker fills `MeetingDetail` (stages 7-9, `backend/app/pipeline/`):
+- `minutes` comes from the local LLM, written as short one-fact statements. For each statement
+  the model also cites the [mm:ss] transcript times it used; the checker compares the statement
+  with about 40 seconds of transcript around those times and around the closest search matches.
+- `claims` holds every summary sentence, discussion point, decision and action item, in that
+  order. Open questions are shown in `minutes` but not checked, so they have no claim entry.
+- `claims[].nli_label` is the NLI model's (nli-deberta-v3-base) verdict on the best evidence. `claims[].ragas_score`
+  currently holds the best NLI entailment probability (0..1), not a Ragas score: Ragas is not run
+  in the pipeline yet. The field name is kept so the frontend does not change.
+- Labels: entailment >= 0.7 is SUPPORTED; >= 0.3 is PARTIALLY_SUPPORTED; anything lower, a strong
+  contradiction, or no transcript evidence at all is UNSUPPORTED. Thresholds are settings
+  (`VERIFY_SUPPORTED_AT`, `VERIFY_PARTIAL_AT`).
+- `evidence[].similarity_score` is the cosine similarity between the claim and that segment.
+- Action item `owner`, `deadline` and `priority` are `null` unless the transcript states them.
 If a claim has no evidence, return `evidence: []`: the UI will say "evidence unavailable" (UC-06).
 
 Google Meet integration (`MeetingSummary.source` is `UPLOAD` or `GOOGLE_MEET`):

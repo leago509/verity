@@ -78,6 +78,7 @@ export interface MeetingDetail extends MeetingSummary {
   action_items: ActionItem[];
   claims: ClaimResult[];
   transcript: TranscriptSegment[];
+  mentioned_names?: string[];
 }
 
 export interface ProgressEvent {
