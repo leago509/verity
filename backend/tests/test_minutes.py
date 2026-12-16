@@ -445,3 +445,89 @@ def test_disconnect_works_even_if_the_saved_login_cant_be_read(client, auth, mon
     db = SessionLocal()
     assert db.query(GoogleConnection).count() == 0
     db.close()
+
+
+# ---------- overview statements, CPU settings, benchmark helpers ----------
+
+def test_overview_statements_are_recognised():
+    assert verify.is_overview("The meeting covered introductions, the weather and printer paper.")
+    assert verify.is_overview("This discussion focused on the launch date.")
+    assert not verify.is_overview("The meeting ended with Peter apologising and leaving.")
+    assert not verify.is_overview("Jennifer asked Peter to pick up printer paper.")
+
+
+@needs_ffmpeg
+def test_overview_summary_lines_are_shown_but_not_checked(tmp_path, work_dir, monkeypatch, fake_models):
+    monkeypatch.setattr(minutes, "OLLAMA_URL", "http://ollama:11434")
+    monkeypatch.setattr(minutes, "ensure_model", lambda: None)
+    monkeypatch.setattr(minutes, "_chat", lambda p: json.dumps({
+        "executive_summary": [{"text": "The meeting covered college applications and the weather.", "times": []},
+                              {"text": "The login page and registration page are done.", "times": ["00:00"]}],
+    }))
+    mid = make_meeting(tmp_path)
+    fake_transcriber(monkeypatch, TRANSCRIPT)
+    tasks.process_meeting.apply(args=[mid])
+    db = SessionLocal()
+    sts = db.get(Meeting, mid).statements
+    assert [s.verdict for s in sts] == [None, "supported"]
+    db.close()
+
+
+def test_cpu_threads_setting(monkeypatch):
+    from app.pipeline import cpu
+
+    monkeypatch.setenv("CPU_THREADS", "3")
+    assert cpu.cpu_threads() == 3
+    monkeypatch.setenv("CPU_THREADS", "0")
+    assert cpu.cpu_threads() >= 1
+
+
+def test_tune_sets_batch_sizes_and_window_step():
+    from types import SimpleNamespace
+
+    from app.pipeline import diarize
+
+    seg = SimpleNamespace(duration=10.0, step=1.0)
+    p = SimpleNamespace(_segmentation=seg, segmentation_batch_size=1, embedding_batch_size=1, segmentation_step=0.1)
+    diarize.tune(p, 32, 0.25)
+    assert (p.segmentation_batch_size, p.embedding_batch_size) == (32, 32)
+    assert seg.step == 2.5 and p.segmentation_step == 0.25
+
+
+def test_same_speaker_matches_labels_across_runs():
+    from app.bench import same_speaker, same_words
+
+    ref = ["Speaker 1", "Speaker 2", "Speaker 1", "Speaker 2"]
+    assert same_speaker(ref, ["Speaker 2", "Speaker 1", "Speaker 2", "Speaker 1"]) == 1.0  # names swapped only
+    assert same_speaker(ref, ["Speaker 1", "Speaker 1", "Speaker 1", "Speaker 2"]) == 0.75
+    assert same_words(["Hello there"], ["hello there"]) == 1.0
+
+
+def test_transcribe_uses_batched_decoding_when_asked(monkeypatch, tmp_path):
+    import wave
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from app.pipeline import transcribe as tr
+
+    wav = tmp_path / "a.wav"
+    with wave.open(str(wav), "wb") as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
+        f.writeframes(np.zeros(16000, dtype=np.int16).tobytes())
+    calls = []
+
+    class Fake:
+        def __init__(self, name):
+            self.name = name
+
+        def transcribe(self, audio, **kw):
+            calls.append((self.name, kw.get("batch_size")))
+            seg = SimpleNamespace(start=0.0, end=1.0, text=" hi ")
+            return iter([seg]), SimpleNamespace(language="en", language_probability=0.99)
+
+    monkeypatch.setattr(tr, "get_model", lambda: Fake("plain"))
+    monkeypatch.setattr(tr, "get_batched", lambda: Fake("batched"))
+    assert tr.transcribe(wav, batch_size=8)[0].text == "hi"
+    tr.transcribe(wav, batch_size=0)
+    assert calls == [("batched", 8), ("plain", None)]

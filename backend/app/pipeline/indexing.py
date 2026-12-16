@@ -86,6 +86,9 @@ def get_model():
     if _model is None:
         from sentence_transformers import SentenceTransformer  # only the worker has it
 
+        from .cpu import configure_torch
+
+        configure_torch()
         log.info("loading embedding model %s", EMBED_MODEL)
         _model = SentenceTransformer(EMBED_MODEL, device="cpu")
     return _model

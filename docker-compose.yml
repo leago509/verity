@@ -100,6 +100,11 @@ services:
       HF_HOME: /models/huggingface
       DIARIZE_MIN_SPEAKERS: ${DIARIZE_MIN_SPEAKERS:-}
       DIARIZE_MAX_SPEAKERS: ${DIARIZE_MAX_SPEAKERS:-}
+      # Speed: 0 = all cores. See backend/app/bench.py to measure the settings below.
+      CPU_THREADS: ${CPU_THREADS:-0}
+      WHISPER_BATCH_SIZE: ${WHISPER_BATCH_SIZE:-8}
+      DIARIZE_BATCH_SIZE: ${DIARIZE_BATCH_SIZE:-32}
+      DIARIZE_STEP: ${DIARIZE_STEP:-0.1}
       # Minutes and claim checking (stages 7-9). Set OLLAMA_URL empty to stop after the transcript.
       OLLAMA_URL: ${OLLAMA_URL-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}

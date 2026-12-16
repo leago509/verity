@@ -79,6 +79,19 @@ def classify(
 
 RANK = {"unsupported": 0, "partially_supported": 1, "supported": 2}
 
+# "The meeting covered X, Y and Z" lists topics rather than stating a fact, and no short
+# stretch of transcript can entail it, so it is shown but not checked. Statements of fact
+# about the meeting ("The meeting ended with Peter leaving") are still checked.
+_OVERVIEW = re.compile(
+    r"^(the|this|today's)\s+(meeting|discussion|call|conversation|session)\s+"
+    r"(covered|discussed|included|focused on|touched on|was about|addressed|centred on|centered on|revolved around)\b",
+    re.I,
+)
+
+
+def is_overview(text: str) -> bool:
+    return bool(_OVERVIEW.match(text.strip()))
+
 
 def split_claim(text: str) -> list[str]:
     """Splits a compound statement ("A, and B" / "A; B") into parts that are checked one by
@@ -106,6 +119,9 @@ def get_nli():
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+        from .cpu import configure_torch
+
+        configure_torch()
         log.info("loading NLI model %s", NLI_MODEL)
         tokenizer = AutoTokenizer.from_pretrained(NLI_MODEL)
         model = AutoModelForSequenceClassification.from_pretrained(NLI_MODEL).eval()

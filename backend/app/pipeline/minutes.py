@@ -141,6 +141,11 @@ Rules:
 5. Write every statement as ONE short sentence with ONE fact. Split "A, and B" into two sentences.
 6. For every statement, list in "times" the [mm:ss] times of the transcript lines it is based on.
 7. Keep the speakers' meaning. Use speaker labels or names only as they appear.
+8. Write what was said, asked or decided, not descriptions of the meeting itself.
+   Wrong: "The meeting covered the budget." Right: "Sara said the budget rose by 10%."
+9. The owner of an action item is the person who will DO the task, not the person who asked
+   for it. If nobody accepted the task, the owner is null.
+10. Cover the whole transcript, from the first line to the last, not only the end.
 {part_note}
 TRANSCRIPT:
 {transcript}
