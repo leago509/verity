@@ -179,7 +179,7 @@ def write_minutes(db, meeting: Meeting) -> None:
     set_status(db, meeting, "verifying")
     valid_ids = {s.id for s in segments}
     for st, times in pairs:
-        if st.kind in UNCHECKED_KINDS:
+        if st.kind in UNCHECKED_KINDS or verify.is_overview(st.text):
             continue
         v = verify.verify_claim(st.text, index, times)
         st.verdict, st.nli_label, st.confidence = v.classification, v.nli_label, v.score
