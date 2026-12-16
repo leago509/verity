@@ -300,6 +300,20 @@ export default function MeetingPage() {
                   </div>
                 )}
               </div>
+
+              {!!meeting.mentioned_names?.length && (
+                <section className="panel p-5 sm:px-7" aria-labelledby="names-title">
+                  <h2 id="names-title" className="text-lg font-bold">Names mentioned</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Possible names picked out of the transcript. Spelling is not checked, and places or products can appear here too.
+                  </p>
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {meeting.mentioned_names.map((n) => (
+                      <li key={n} className="rounded-full bg-sunken px-3 py-1 text-sm">{n}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </div>
 
             <section ref={transcriptRef} aria-labelledby="transcript-title" className="panel flex flex-col p-5 lg:sticky lg:top-[5.5rem] lg:h-[calc(100vh-7rem)]">

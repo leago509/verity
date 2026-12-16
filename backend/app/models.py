@@ -17,6 +17,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -56,6 +57,8 @@ class Meeting(Base):
     duration_seconds: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(32), default="uploaded", index=True)
     error: Mapped[str | None] = mapped_column(Text)
+    # Possible names found in the transcript (a list of strings), most-mentioned first
+    mentioned_names: Mapped[list | None] = mapped_column(JSON)
     # Where the recording came from: "upload" (manual) or "google_meet" (connected account)
     source: Mapped[str] = mapped_column(String(16), default="upload", server_default="upload")
     meeting_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -78,7 +81,9 @@ class Meeting(Base):
         order_by="TranscriptSegment.idx",
     )
     statements: Mapped[list["Statement"]] = relationship(
-        back_populates="meeting", cascade="all, delete-orphan"
+        back_populates="meeting",
+        cascade="all, delete-orphan",
+        order_by=lambda: [Statement.position, Statement.id],
     )
 
 
@@ -127,16 +132,21 @@ class Statement(Base):
     meeting_id: Mapped[int] = mapped_column(
         ForeignKey("meetings.id", ondelete="CASCADE"), index=True
     )
+    # summary | discussion_point | decision | open_question | action_item
     kind: Mapped[str] = mapped_column(String(32))
     text: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # order in the minutes
+    topic: Mapped[str | None] = mapped_column(String(255))  # discussion points only
     assignee: Mapped[str | None] = mapped_column(String(255))  # action items only
     due: Mapped[str | None] = mapped_column(String(64))  # action items only, free text
+    priority: Mapped[str | None] = mapped_column(String(16))  # action items only: HIGH | MEDIUM | LOW
     verdict: Mapped[str | None] = mapped_column(String(32), index=True)
-    confidence: Mapped[float | None] = mapped_column(Float)
+    confidence: Mapped[float | None] = mapped_column(Float)  # best NLI entailment probability
+    nli_label: Mapped[str | None] = mapped_column(String(16))  # ENTAILMENT | NEUTRAL | CONTRADICTION
 
     meeting: Mapped["Meeting"] = relationship(back_populates="statements")
     evidence: Mapped[list["Evidence"]] = relationship(
-        back_populates="statement", cascade="all, delete-orphan"
+        back_populates="statement", cascade="all, delete-orphan", order_by="Evidence.id"
     )
 
 

@@ -1,0 +1,8 @@
+# Heavy machine-learning packages. Only the worker image installs these (see Dockerfile),
+# so the API image stays small. torch itself is installed first, CPU-only, in the Dockerfile.
+pyannote.audio>=4.0,<5
+# Stage 7: transcript embeddings. Stage 9: NLI claim checking (DeBERTa needs sentencepiece).
+sentence-transformers>=3.0
+transformers>=4.44
+sentencepiece>=0.2
+protobuf>=4.25

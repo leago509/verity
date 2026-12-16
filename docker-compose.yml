@@ -37,6 +37,15 @@ services:
       IS_PERSISTENT: "TRUE"
       PERSIST_DIRECTORY: /data
 
+  # Runs the local LLM that writes the minutes. The worker downloads the model on first use
+  # (about 2 GB for qwen2.5:3b) and it is kept in the ollama_data volume.
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
   api:
     build: ./backend
     environment:
@@ -73,7 +82,10 @@ services:
         condition: service_started
 
   worker:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        INSTALL_ML: "1"
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-verity}:${POSTGRES_PASSWORD:-verity}@postgres:5432/${POSTGRES_DB:-verity}
       REDIS_URL: redis://redis:6379/0
@@ -84,6 +96,18 @@ services:
       WHISPER_MODEL: ${WHISPER_MODEL:-base}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-}
       WHISPER_PROMPT: ${WHISPER_PROMPT:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HOME: /models/huggingface
+      DIARIZE_MIN_SPEAKERS: ${DIARIZE_MIN_SPEAKERS:-}
+      DIARIZE_MAX_SPEAKERS: ${DIARIZE_MAX_SPEAKERS:-}
+      # Minutes and claim checking (stages 7-9). Set OLLAMA_URL empty to stop after the transcript.
+      OLLAMA_URL: ${OLLAMA_URL-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-16384}
+      EMBED_MODEL: ${EMBED_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      NLI_MODEL: ${NLI_MODEL:-cross-encoder/nli-deberta-v3-base}
+      VERIFY_SUPPORTED_AT: ${VERIFY_SUPPORTED_AT:-0.7}
+      VERIFY_PARTIAL_AT: ${VERIFY_PARTIAL_AT:-0.3}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/integrations/google-meet/callback}
@@ -94,13 +118,17 @@ services:
       - ./backend:/app
       - uploads_data:/data/uploads
       - models_data:/models  # speech models are downloaded once and kept here
-    # Runs the background jobs (later: transcription, summaries, hallucination check).
+    # Runs the background jobs: transcription, speakers, minutes and the hallucination check.
     command: celery -A app.celery_app worker --loglevel=info --concurrency=1
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      chroma:
+        condition: service_started
+      ollama:
+        condition: service_started
 
   # Schedules the Google Meet polling and subscription-renewal jobs.
   beat:
@@ -117,6 +145,7 @@ services:
 
 volumes:
   models_data:
+  ollama_data:
   postgres_data:
   redis_data:
   chroma_data:
