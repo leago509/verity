@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, USE_MOCK } from '../api';
 import type { GoogleMeetStatus } from '../types';
+import Alert from './Alert';
+import Icon from './Icon';
 
 const NOTICES: Record<string, string> = {
-  connected: 'Google Meet connected. New recordings will appear here automatically.',
   denied: 'Google Meet was not connected (access was declined).',
   no_refresh_token:
     'Google did not return offline access. Remove Verity from your Google account permissions and try again.',
@@ -15,6 +16,7 @@ export default function GoogleMeetCard() {
   const [status, setStatus] = useState<GoogleMeetStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
 
@@ -34,7 +36,8 @@ export default function GoogleMeetCard() {
   useEffect(() => {
     const result = params.get('google');
     if (!result) return;
-    setMessage(NOTICES[result] ?? null);
+    // No notice for "connected": the card shows the real connection status instead.
+    setWarning(NOTICES[result] ?? null);
     params.delete('google');
     setParams(params, { replace: true });
   }, [params, setParams]);
@@ -42,6 +45,8 @@ export default function GoogleMeetCard() {
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true);
     setError(null);
+    setMessage(null);
+    setWarning(null);
     try {
       await fn();
       if (done) setMessage(done);
@@ -60,63 +65,56 @@ export default function GoogleMeetCard() {
 
   if (!status && !error) return null;
 
+  // Demo mode has no Google account behind it, so it never offers to connect.
+  const available = !USE_MOCK && status?.configured !== false;
+
   return (
-    <section className="mb-6 rounded-xl border bg-white p-4" aria-label="Google Meet connection">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">Google Meet</h2>
-          {status?.connected ? (
-            <p className="text-sm text-slate-600">
-              Connected as {status.google_email}. Recordings of meetings you organise are imported
-              automatically.
-            </p>
-          ) : status?.status === 'revoked' ? (
-            <p className="text-sm text-amber-700">Access expired or was revoked. Please reconnect.</p>
-          ) : (
-            <p className="text-sm text-slate-600">
-              Connect your Google account to import meeting recordings automatically.
-            </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          {status?.connected && (
-            <>
-              <button
-                disabled={busy}
-                onClick={() => run(() => api.syncGoogleMeet(), 'Checking for new recordings…')}
-                className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
-              >
-                Check for new recordings
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => run(() => api.disconnectGoogleMeet(), 'Google Meet disconnected.')}
-                className="rounded-md border px-3 py-1.5 text-sm text-red-700 disabled:opacity-50"
-              >
-                Disconnect
-              </button>
-            </>
-          )}
-          {!status?.connected && status?.configured !== false && (
-            <button
-              disabled={busy}
-              onClick={connect}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-            >
-              {status?.status === 'revoked' ? 'Reconnect Google Meet' : 'Connect Google Meet'}
-            </button>
-          )}
-        </div>
+    <section className="panel p-5" aria-label="Google Meet connection">
+      <div className="flex items-center gap-2.5">
+        <Icon name="video" className="h-5 w-5 text-primary" />
+        <h2 className="font-bold">Google Meet</h2>
       </div>
-      {status?.configured === false && (
-        <p className="mt-2 text-sm text-slate-500">
-          Google Meet is not set up on this server yet (missing Google credentials).
+      {!available ? (
+        <p className="mt-2 text-muted">Not connected yet. Automatic import from Google Meet is coming later. For now, upload your recordings.</p>
+      ) : status?.connected ? (
+        <p className="mt-2 text-muted [overflow-wrap:anywhere]">
+          Connected as <span className="font-semibold text-ink">{status.google_email}</span>. Recordings of meetings you
+          organise are imported automatically.
         </p>
+      ) : status?.status === 'revoked' ? (
+        <p className="mt-2 text-warn">Access expired or was revoked. Reconnect to keep importing recordings.</p>
+      ) : (
+        <p className="mt-2 text-muted">Connect your Google account to import meeting recordings automatically.</p>
       )}
-      {message && <p role="status" className="mt-2 text-sm text-green-700">{message}</p>}
-      {(error || status?.last_error) && (
-        <p role="alert" className="mt-2 text-sm text-red-700">{error ?? status?.last_error}</p>
+
+      {available && status?.connected && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run(() => api.syncGoogleMeet(), 'Checking for new recordings…')}
+            className="btn btn-secondary"
+          >
+            Check for new recordings
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run(() => api.disconnectGoogleMeet(), 'Google Meet disconnected.')}
+            className="btn text-bad hover:bg-bad-soft"
+          >
+            Disconnect
+          </button>
+        </div>
       )}
+      {available && status && !status.connected && (
+        <button type="button" disabled={busy} onClick={connect} className="btn btn-secondary mt-4 w-full">
+          {status.status === 'revoked' ? 'Reconnect Google Meet' : 'Connect Google Meet'}
+        </button>
+      )}
+      {message && <Alert tone="ok" className="mt-4">{message}</Alert>}
+      {warning && <Alert tone="warn" className="mt-4">{warning}</Alert>}
+      {(error || status?.last_error) && <Alert tone="bad" className="mt-4">{error ?? status?.last_error}</Alert>}
     </section>
   );
 }

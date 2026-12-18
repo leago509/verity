@@ -4,8 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Verity</title>
+    <meta name="description" content="Verity turns meeting recordings into minutes and checks every statement against the transcript." />
+    <meta name="theme-color" content="#FFFFFF" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231E2823'/%3E%3Cg transform='translate(-21.1 -8.5) scale(.115)'%3E%3Cpath fill='%23D0D4D2' d='M240 180H287L487 488L464 524Z'/%3E%3Cpath fill='%2394CDAD' d='M369 262H415.5L498.5 397.5L638 182H684L500.5 466Z'/%3E%3C/g%3E%3C/svg%3E" />
+    <script>
+      // Set the theme before the first paint so a dark-mode user never sees a white flash.
+      // Keep the storage key in step with src/theme/ThemeContext.tsx.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('verity_theme'); } catch (e) { /* storage blocked */ }
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', dark);
+      })();
+    </script>
   </head>
-  <body class="bg-slate-50 text-slate-900">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

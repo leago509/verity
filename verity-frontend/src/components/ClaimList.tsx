@@ -1,70 +1,79 @@
 import { useState } from 'react';
 import { formatTime } from '../lib/format';
 import type { ClaimResult, Classification, TranscriptSegment } from '../types';
-import { ClaimBadge } from './ClaimBadge';
+import { CLAIM_STYLES, ClaimBadge } from './ClaimBadge';
+
+export type ClaimFilter = Classification | 'ALL';
 
 interface Props {
   claims: ClaimResult[];
   transcript: TranscriptSegment[];
   onEvidenceClick: (seconds: number, segmentId: string) => void;
+  initialFilter?: ClaimFilter;
 }
 
-const FILTERS: (Classification | 'ALL')[] = ['ALL', 'SUPPORTED', 'PARTIALLY_SUPPORTED', 'UNSUPPORTED'];
+const FILTERS: ClaimFilter[] = ['ALL', 'SUPPORTED', 'PARTIALLY_SUPPORTED', 'UNSUPPORTED'];
 
-export default function ClaimList({ claims, transcript, onEvidenceClick }: Props) {
-  const [filter, setFilter] = useState<Classification | 'ALL'>('ALL');
+export default function ClaimList({ claims, transcript, onEvidenceClick, initialFilter = 'ALL' }: Props) {
+  const [filter, setFilter] = useState<ClaimFilter>(initialFilter);
   const shown = filter === 'ALL' ? claims : claims.filter((c) => c.classification === filter);
   const bySeg = new Map(transcript.map((s) => [s.segment_id, s]));
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`rounded-full border px-3 py-1 text-xs ${filter === f ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}
-          >
-            {f === 'ALL' ? `All (${claims.length})` : `${f.replace('_', ' ').toLowerCase()} (${claims.filter((c) => c.classification === f).length})`}
-          </button>
-        ))}
+      <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter claims">
+        {FILTERS.map((f) => {
+          const count = f === 'ALL' ? claims.length : claims.filter((c) => c.classification === f).length;
+          return (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className={`min-h-9 rounded-lg px-3 text-[0.9375rem] font-semibold transition-colors ${filter === f ? 'bg-sunken text-ink' : 'text-muted hover:bg-sunken/60 hover:text-ink'}`}
+            >
+              {f === 'ALL' ? 'All' : CLAIM_STYLES[f].label} <span className="font-normal tabular-nums">{count}</span>
+            </button>
+          );
+        })}
       </div>
-      <ul className="space-y-3">
-        {shown.map((c) => (
-          <li key={c.result_id} className="rounded-lg border bg-white p-3">
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-sm">{c.statement_text}</p>
-              <ClaimBadge classification={c.classification} />
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              Faithfulness {c.ragas_score.toFixed(2)} · NLI: {c.nli_label.toLowerCase()}
-            </div>
-            <div className="mt-2 text-sm">
-              {c.evidence.length === 0 ? (
+      <ul className="divide-y divide-line">
+        {shown.map((c) => {
+          const found = c.evidence.flatMap((ev) => bySeg.get(ev.segment_id) ?? []);
+          return (
+            <li key={c.result_id} className="py-5">
+              <div className="flex flex-col-reverse items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
+                <p className="text-lg font-semibold leading-snug">{c.statement_text}</p>
+                <ClaimBadge classification={c.classification} />
+              </div>
+              {found.length === 0 ? (
                 // UC-06: never fabricate an evidence link.
-                <span className="italic text-slate-500">Evidence unavailable: no supporting transcript segment was found.</span>
+                <p className="mt-3 text-muted">Evidence unavailable: no supporting transcript segment was found.</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
-                  {c.evidence.map((ev) => {
-                    const seg = bySeg.get(ev.segment_id);
-                    if (!seg) return null;
-                    return (
+                <ul className="mt-3 space-y-1">
+                  {found.map((seg) => (
+                    <li key={seg.segment_id}>
                       <button
-                        key={ev.segment_id}
+                        type="button"
                         onClick={() => onEvidenceClick(seg.start, seg.segment_id)}
-                        className="rounded border px-2 py-1 text-xs text-blue-700 hover:bg-blue-50"
-                        title={seg.text}
+                        className="group flex w-full gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-sunken"
+                        aria-label={`Show evidence at ${formatTime(seg.start)} in the transcript: ${seg.text}`}
                       >
-                        Evidence at {formatTime(seg.start)}
+                        <span className="shrink-0 font-semibold tabular-nums text-primary group-hover:underline">{formatTime(seg.start)}</span>
+                        <span className="text-muted">{seg.speaker}: “{seg.text}”</span>
                       </button>
-                    );
-                  })}
-                </div>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </div>
-          </li>
-        ))}
-        {shown.length === 0 && <li className="text-sm text-slate-500">No claims in this category.</li>}
+              <dl className="mt-3 flex flex-wrap gap-x-5 text-sm text-muted">
+                <div className="flex gap-1.5"><dt>Faithfulness</dt><dd className="font-semibold tabular-nums">{c.ragas_score.toFixed(2)}</dd></div>
+                <div className="flex gap-1.5"><dt>NLI result</dt><dd className="font-semibold">{c.nli_label.toLowerCase()}</dd></div>
+              </dl>
+            </li>
+          );
+        })}
+        {shown.length === 0 && <li className="py-8 text-center text-muted">No claims in this category.</li>}
       </ul>
     </div>
   );
