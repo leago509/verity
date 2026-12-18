@@ -89,6 +89,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-verity}:${POSTGRES_PASSWORD:-verity}@postgres:5432/${POSTGRES_DB:-verity}
       REDIS_URL: redis://redis:6379/0
+      JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-14400}
       CHROMA_HOST: chroma
       CHROMA_PORT: "8000"
       UPLOAD_DIR: /data/uploads
@@ -105,6 +106,8 @@ services:
       WHISPER_BATCH_SIZE: ${WHISPER_BATCH_SIZE:-8}
       WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
       DIARIZE_BATCH_SIZE: ${DIARIZE_BATCH_SIZE:-32}
+      DIARIZE_EMBED_BATCH_SIZE: ${DIARIZE_EMBED_BATCH_SIZE:-6}
+      PRELOAD_MODELS: ${PRELOAD_MODELS:-1}
       DIARIZE_STEP: ${DIARIZE_STEP:-0.1}
       # Minutes and claim checking (stages 7-9). Set OLLAMA_URL empty to stop after the transcript.
       OLLAMA_URL: ${OLLAMA_URL-http://ollama:11434}

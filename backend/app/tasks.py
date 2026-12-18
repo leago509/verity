@@ -19,6 +19,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+from celery.signals import worker_ready
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
@@ -71,6 +72,40 @@ def set_status(db, meeting: Meeting, status: str, error: str | None = None) -> N
         log.info("meeting %s took %.0fs: %s", meeting.id, total, parts)
 
 
+def save_transcript(db, meeting_id: int, segments, speakers=None) -> None:
+    """Replaces the meeting's transcript. Never appends: a retried job must not duplicate it."""
+    db.execute(delete(TranscriptSegment).where(TranscriptSegment.meeting_id == meeting_id))
+    speakers = speakers or [None] * len(segments)
+    db.add_all(
+        TranscriptSegment(meeting_id=meeting_id, idx=i, start_s=s.start, end_s=s.end, text=s.text, speaker=who)
+        for i, (s, who) in enumerate(zip(segments, speakers))
+    )
+
+
+@celery_app.task(name="warm_up")
+def warm_up() -> None:
+    """Loads the models before the first meeting needs them. It runs as a normal job because
+    models have to be loaded in the process that uses them. Never fails: a model that does
+    not load here is tried again, and reported properly, when a meeting needs it."""
+    wanted = [("transcription", transcribe.get_batched if transcribe.WHISPER_BATCH_SIZE > 0 else transcribe.get_model),
+              ("names", names.get_nlp)]
+    if diarize.enabled():
+        wanted.append(("speakers", diarize.get_pipeline))
+    if minutes.enabled():
+        wanted += [("search", indexing.get_model), ("claim checking", verify.get_nli)]
+    for what, load in wanted:
+        try:
+            load()
+        except Exception as exc:
+            log.warning("could not load the %s model early: %s", what, exc)
+
+
+@worker_ready.connect
+def queue_warm_up(**_) -> None:
+    if os.environ.get("PRELOAD_MODELS", "1") != "0":
+        warm_up.apply_async(expires=600)
+
+
 @celery_app.task(name="process_meeting")
 def process_meeting(meeting_id: int) -> None:
     db = SessionLocal()
@@ -93,29 +128,22 @@ def process_meeting(meeting_id: int) -> None:
         segments = transcribe.transcribe(wav)
         if not segments:
             raise PipelineError("No speech was detected in the recording")
-        # Replace, never append: a retried job must not duplicate the transcript
-        db.execute(delete(TranscriptSegment).where(TranscriptSegment.meeting_id == meeting_id))
-        db.add_all(
-            TranscriptSegment(meeting_id=meeting_id, idx=i, start_s=s.start, end_s=s.end, text=s.text)
-            for i, s in enumerate(segments)
-        )
+        save_transcript(db, meeting_id, segments)
         meeting.mentioned_names = names.find_names([s.text for s in segments])
         log.info("meeting %s: %d possible names found", meeting_id, len(meeting.mentioned_names))
         db.commit()
 
-        # Stage 3: who said what. Optional: if it is off or fails, the transcript is kept as is.
+        # Stage 3: who said what. Optional: if it is off or fails, the transcript is kept as is
+        # and the meeting page says why there are no speakers. Lines are cut where the speaker
+        # changes, so they are saved again. This must stay before the minutes, whose evidence
+        # points at these rows.
         if diarize.enabled():
             set_status(db, meeting, "diarizing")
-        labels = diarize.speaker_labels(wav, segments)
-        if any(labels):
-            rows = db.scalars(
-                select(TranscriptSegment)
-                .where(TranscriptSegment.meeting_id == meeting_id)
-                .order_by(TranscriptSegment.idx)
-            ).all()
-            for row, label in zip(rows, labels):
-                row.speaker = label
-            db.commit()
+        result = diarize.label_speakers(wav, segments)
+        meeting.speaker_notice = result.notice
+        if any(result.speakers):
+            save_transcript(db, meeting_id, result.segments, result.speakers)
+        db.commit()
 
         # Stages 7-9: minutes and claim checking
         if minutes.enabled():

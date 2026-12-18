@@ -35,3 +35,10 @@ it('still shows the transcript when a completed meeting has no minutes', async (
   expect(await screen.findByText('No minutes for this meeting')).toBeInTheDocument();
   expect(screen.getByText(/Welcome everyone/)).toBeInTheDocument();
 });
+
+it('says why a transcript has no speakers', async () => {
+  const full = await mockApi.getMeeting('m1');
+  vi.spyOn(api, 'getMeeting').mockResolvedValue({ ...full, speaker_notice: 'Speaker detection did not work for this recording.' });
+  open();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Speaker detection did not work');
+});

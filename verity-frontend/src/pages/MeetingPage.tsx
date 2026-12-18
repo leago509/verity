@@ -318,6 +318,7 @@ export default function MeetingPage() {
 
             <section ref={transcriptRef} aria-labelledby="transcript-title" className="panel flex flex-col p-5 lg:sticky lg:top-[5.5rem] lg:h-[calc(100vh-7rem)]">
               <h2 id="transcript-title" className="mb-3 text-lg font-bold">Transcript</h2>
+              {meeting.speaker_notice && <Alert tone="warn" className="mb-3 text-sm">{meeting.speaker_notice}</Alert>}
               <TranscriptViewer segments={transcript} playingId={playingId} focusId={focusId} onSeek={seek} />
               {!meeting.media_url && transcript.length > 0 && (
                 <p className="mt-3 border-t border-line pt-3 text-sm text-muted">Audio playback is not available for this meeting. Timestamps still highlight the transcript.</p>

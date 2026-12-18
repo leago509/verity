@@ -48,3 +48,14 @@ def test_segments_without_confidence_numbers_only_get_safe_fixes():
 def test_normal_transcript_is_unchanged():
     segs = [seg(0, "Good afternoon, Professor Nelson."), seg(3, "This is my friend Lucy."), seg(6, "Nice to meet you.")]
     assert clean(segs) == segs
+
+
+def test_loops_are_removed_from_the_timed_words_too():
+    from app.pipeline.transcribe import Segment, Word
+
+    said = "we will we will we will go now please everyone thanks".split()
+    s = Segment(0, 11, " ".join(said), words=[Word(i, i + 1, f" {w}") for i, w in enumerate(said)])
+    [out] = clean([s])
+    assert out.text == "we will go now please everyone thanks"
+    assert "".join(w.text for w in out.words).strip() == out.text
+    assert out.words[2].start == 6  # "go" keeps its own time

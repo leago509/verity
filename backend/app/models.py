@@ -61,6 +61,8 @@ class Meeting(Base):
     mentioned_names: Mapped[list | None] = mapped_column(JSON)
     # Seconds each processing stage took in the last run, e.g. {"transcribing": 25.1}
     stage_seconds: Mapped[dict | None] = mapped_column(JSON)
+    # Why speakers are not labelled, in words for the user. None when they are.
+    speaker_notice: Mapped[str | None] = mapped_column(Text)
     # Where the recording came from: "upload" (manual) or "google_meet" (connected account)
     source: Mapped[str] = mapped_column(String(16), default="upload", server_default="upload")
     meeting_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
