@@ -533,6 +533,32 @@ def test_transcribe_uses_batched_decoding_when_asked(monkeypatch, tmp_path):
     assert calls == [("batched", 8), ("plain", None)]
 
 
+def test_times_are_plain_numbers_the_database_accepts(monkeypatch, tmp_path):
+    """Whisper's word times are numpy numbers. SQLite stores them, PostgreSQL does not."""
+    import wave
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from app.pipeline import diarize, transcribe as tr
+
+    wav = tmp_path / "a.wav"
+    with wave.open(str(wav), "wb") as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000)
+        f.writeframes(np.zeros(16000, dtype=np.int16).tobytes())
+    n = np.float64
+    word = [SimpleNamespace(start=n(0), end=n(1), word=" Ready?"), SimpleNamespace(start=n(1), end=n(2), word=" Yes.")]
+    seg = SimpleNamespace(start=n(0), end=n(2), text=" Ready? Yes.", words=word)
+    model = SimpleNamespace(transcribe=lambda audio, **kw: (
+        iter([seg]), SimpleNamespace(language="en", language_probability=0.99)))
+    monkeypatch.setattr(tr, "get_model", lambda name=None: model)
+    segments = tr.transcribe(wav, batch_size=0)
+    lines = diarize.label_segments(segments, [diarize.Turn(0, 1, "A"), diarize.Turn(1, 2, "B")]).segments
+    assert len(lines) == 2
+    for s in segments + lines:
+        assert type(s.start) is float and type(s.end) is float
+
+
 # ---------- speed settings ----------
 
 def test_context_size_fits_the_prompt_in_a_few_fixed_sizes(monkeypatch):

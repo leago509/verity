@@ -126,13 +126,14 @@ def transcribe(
         if text:
             result.append(
                 Segment(
-                    start=round(s.start, 2),
-                    end=round(s.end, 2),
+                    # plain floats: with word times on, Whisper gives numpy numbers, which PostgreSQL rejects
+                    start=round(float(s.start), 2),
+                    end=round(float(s.end), 2),
                     text=text,
                     avg_logprob=getattr(s, "avg_logprob", None),
                     no_speech_prob=getattr(s, "no_speech_prob", None),
                     compression_ratio=getattr(s, "compression_ratio", None),
-                    words=[Word(w.start, w.end, w.word) for w in getattr(s, "words", None) or []] or None,
+                    words=[Word(float(w.start), float(w.end), w.word) for w in getattr(s, "words", None) or []] or None,
                 )
             )
     if clean:
