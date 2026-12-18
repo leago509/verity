@@ -79,7 +79,6 @@ export interface MeetingDetail extends MeetingSummary {
   claims: ClaimResult[];
   transcript: TranscriptSegment[];
   mentioned_names?: string[];
-  speaker_notice?: string | null; // why speakers are not labelled, if they are not
 }
 
 export interface ProgressEvent {

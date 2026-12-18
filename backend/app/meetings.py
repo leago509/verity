@@ -147,7 +147,6 @@ class MeetingDetailOut(MeetingSummaryOut):
     claims: list[ClaimOut] = []
     transcript: list[TranscriptSegmentOut] = []
     mentioned_names: list[str] = []
-    speaker_notice: str | None = None  # why speakers are not labelled, if they are not
     stage_seconds: dict[str, float] = {}  # how long each processing stage took (NFR-01)
 
 
@@ -250,7 +249,6 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
         claims=claims,
         transcript=segments,
         mentioned_names=m.mentioned_names or [],
-        speaker_notice=m.speaker_notice,
         stage_seconds=m.stage_seconds or {},
     )
 

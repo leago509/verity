@@ -133,17 +133,16 @@ def process_meeting(meeting_id: int) -> None:
         log.info("meeting %s: %d possible names found", meeting_id, len(meeting.mentioned_names))
         db.commit()
 
-        # Stage 3: who said what. Optional: if it is off or fails, the transcript is kept as is
-        # and the meeting page says why there are no speakers. Lines are cut where the speaker
+        # Stage 3: who said what. Optional: if it is off or fails, the transcript is kept as is.
+        # Lines are cut where the speaker
         # changes, so they are saved again. This must stay before the minutes, whose evidence
         # points at these rows.
         if diarize.enabled():
             set_status(db, meeting, "diarizing")
         result = diarize.label_speakers(wav, segments)
-        meeting.speaker_notice = result.notice
         if any(result.speakers):
             save_transcript(db, meeting_id, result.segments, result.speakers)
-        db.commit()
+            db.commit()
 
         # Stages 7-9: minutes and claim checking
         if minutes.enabled():
