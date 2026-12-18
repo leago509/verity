@@ -44,8 +44,7 @@ How the worker fills `MeetingDetail` (stages 7-9, `backend/app/pipeline/`):
 
 Speakers: `transcript[].speaker` is "Speaker 1", "Speaker 2"... in order of first appearance, or
 "Unknown speaker" when no detected voice matches the line. A transcript line is cut where the
-speaker changes. `speaker_notice` is a sentence to show the user when the whole meeting has no
-speaker labels (detection is off, failed or found nobody), otherwise `null`.
+speaker changes.
 
 If a claim has no evidence, return `evidence: []`: the UI will say "evidence unavailable" (UC-06).
 

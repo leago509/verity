@@ -262,7 +262,6 @@ def test_a_block_with_two_speakers_is_cut_where_the_speaker_changes():
     assert lines(result) == [
         ("Speaker 1", "Can you send it?"), ("Speaker 2", "Yes, by Friday."), ("Speaker 1", "Great, thanks.")]
     assert [(s.start, s.end) for s in result.segments] == [(0, 2), (2, 3.5), (3.5, 4.5)]
-    assert result.notice is None
 
 
 def test_a_block_with_one_speaker_is_left_alone():
@@ -302,15 +301,15 @@ def test_speech_near_a_turn_gets_its_speaker_and_far_away_is_unknown():
     assert diarize.label_segments(segs, turns).speakers == ["Speaker 1", None, "Speaker 2"]
 
 
-def test_no_turns_means_no_speakers_and_a_notice():
+def test_no_turns_means_no_speakers():
     result = diarize.label_segments([Segment(0, 1, "x")], [])
-    assert result.speakers == [None] and result.notice == diarize.NOTICE_NONE
+    assert result.speakers == [None]
 
 
 def test_speakers_off_without_a_token(monkeypatch):
     monkeypatch.setattr(diarize, "HF_TOKEN", "")
     result = diarize.label_speakers(Path("x.wav"), [Segment(0, 1, "x")])
-    assert result.speakers == [None] and result.notice == diarize.NOTICE_OFF
+    assert result.speakers == [None]
 
 
 def test_speakers_survive_a_model_failure(monkeypatch):
@@ -321,8 +320,7 @@ def test_speakers_survive_a_model_failure(monkeypatch):
 
     monkeypatch.setattr(diarize, "diarize", boom)
     result = diarize.label_speakers(Path("x.wav"), [Segment(0, 1, "x")])
-    assert result.speakers == [None] and result.notice == diarize.NOTICE_FAILED
-    assert "gated" not in result.notice  # the technical reason stays in the log
+    assert result.speakers == [None]
 
 
 @needs_ffmpeg
@@ -343,7 +341,6 @@ def test_process_meeting_saves_the_cut_lines_and_the_api_shows_them(tmp_path, wo
         (0, "Speaker 1", "Hi all."), (1, "Speaker 2", "Hello."), (2, None, "Mumble.")]
     detail = to_detail(meeting)
     assert [t.speaker for t in detail.transcript] == ["Speaker 1", "Speaker 2", "Unknown speaker"]
-    assert detail.speaker_notice is None
     db.close()
 
 
@@ -411,5 +408,4 @@ def test_process_meeting_finishes_without_speakers_when_the_stage_is_off(tmp_pat
     db = SessionLocal()
     m = db.get(Meeting, mid)
     assert m.status == "done" and [s.speaker for s in m.segments] == [None]
-    assert m.speaker_notice == diarize.NOTICE_OFF
     db.close()

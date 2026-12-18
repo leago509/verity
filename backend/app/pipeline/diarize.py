@@ -36,10 +36,6 @@ MAX_GAP = 1.0
 # model, not as someone talking. A quick "yes" takes about 0.3 s.
 MIN_TURN = 0.2
 
-NOTICE_OFF = "Speaker detection is turned off on this server, so the transcript does not show who spoke."
-NOTICE_FAILED = "Speaker detection did not work for this recording, so the transcript does not show who spoke."
-NOTICE_NONE = "No separate speakers could be detected in this recording."
-
 
 @dataclass
 class Turn:
@@ -54,7 +50,6 @@ class Labelled:
 
     segments: list[Segment]
     speakers: list[str | None]
-    notice: str | None = None  # why there are no speakers, in words for the user
 
 
 def enabled() -> bool:
@@ -186,7 +181,7 @@ def label_segments(segments: list[Segment], turns: list[Turn]) -> Labelled:
     """One speaker per line, named "Speaker 1", "Speaker 2"... in order of first appearance, so
     two voices never share a name. Segments with several speakers become several lines."""
     if not turns:
-        return Labelled(segments, [None] * len(segments), NOTICE_NONE)
+        return Labelled(segments, [None] * len(segments))
     turns = steady_turns(turns)
     lines = [line for seg in segments for line in split_segment(seg, turns)]
     names: dict[str, str] = {}
@@ -197,16 +192,16 @@ def label_segments(segments: list[Segment], turns: list[Turn]) -> Labelled:
 
 
 def label_speakers(wav: Path, segments: list[Segment]) -> Labelled:
-    """The whole stage. When it is off or fails, the transcript comes back unchanged with a
-    notice for the user; the technical reason goes to the log."""
+    """The whole stage. When it is off or fails, the transcript comes back unchanged and
+    the reason goes to the log."""
     if not enabled():
         log.info("HF_TOKEN not set, skipping speaker labels")
-        return Labelled(segments, [None] * len(segments), NOTICE_OFF)
+        return Labelled(segments, [None] * len(segments))
     try:
         result = label_segments(segments, diarize(wav))
     except Exception:
         log.exception("speaker labelling failed, continuing without speaker labels")
-        return Labelled(segments, [None] * len(segments), NOTICE_FAILED)
+        return Labelled(segments, [None] * len(segments))
     log.info(
         "found %d speaker(s); %d transcript blocks became %d lines, %d with an unknown speaker",
         len({s for s in result.speakers if s}), len(segments), len(result.segments), result.speakers.count(None),
