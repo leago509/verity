@@ -489,8 +489,8 @@ def test_tune_sets_batch_sizes_and_window_step():
 
     seg = SimpleNamespace(duration=10.0, step=1.0)
     p = SimpleNamespace(_segmentation=seg, segmentation_batch_size=1, embedding_batch_size=1, segmentation_step=0.1)
-    diarize.tune(p, 32, 0.25)
-    assert (p.segmentation_batch_size, p.embedding_batch_size) == (32, 32)
+    diarize.tune(p, 32, 0.25, 6)
+    assert (p.segmentation_batch_size, p.embedding_batch_size) == (32, 6)
     assert seg.step == 2.5 and p.segmentation_step == 0.25
 
 

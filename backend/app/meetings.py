@@ -63,6 +63,8 @@ VERDICT_TO_API = {
     "unsupported": ("UNSUPPORTED", "CONTRADICTION"),
 }
 FINISHED = ("COMPLETE", "FAILED")
+# Shown when a line has no speaker. Never "Speaker 1": that is a real, detected voice.
+UNKNOWN_SPEAKER = "Unknown speaker"
 
 
 def api_status(internal: str) -> str:
@@ -145,6 +147,7 @@ class MeetingDetailOut(MeetingSummaryOut):
     claims: list[ClaimOut] = []
     transcript: list[TranscriptSegmentOut] = []
     mentioned_names: list[str] = []
+    speaker_notice: str | None = None  # why speakers are not labelled, if they are not
     stage_seconds: dict[str, float] = {}  # how long each processing stage took (NFR-01)
 
 
@@ -178,7 +181,7 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
     segments = [
         TranscriptSegmentOut(
             segment_id=str(s.id),
-            speaker=s.speaker or "Speaker 1",
+            speaker=s.speaker or UNKNOWN_SPEAKER,
             start=s.start_s,
             end=s.end_s,
             text=s.text,
@@ -247,6 +250,7 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
         claims=claims,
         transcript=segments,
         mentioned_names=m.mentioned_names or [],
+        speaker_notice=m.speaker_notice,
         stage_seconds=m.stage_seconds or {},
     )
 
@@ -349,7 +353,7 @@ def download_transcript(
     lines = []
     for s in meeting.segments:
         minutes, seconds = divmod(int(s.start_s), 60)
-        lines.append(f"[{minutes:02d}:{seconds:02d}] {s.speaker or 'Speaker 1'}: {s.text}")
+        lines.append(f"[{minutes:02d}:{seconds:02d}] {s.speaker or UNKNOWN_SPEAKER}: {s.text}")
     return PlainTextResponse(
         "\n".join(lines) + "\n",
         headers={"Content-Disposition": f'attachment; filename="transcript-{meeting.id}.txt"'},

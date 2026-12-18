@@ -53,10 +53,10 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
 
 
-def collapse_repeats(text: str, min_repeats: int = 3) -> str:
-    """'we will we will we will we will go' -> 'we will go'. A phrase of 1-8 words said
-    `min_repeats` or more times in a row is kept once. Shorter runs ("no, no") stay."""
-    words = text.split()
+def _without_repeats(words: list[str], min_repeats: int = 3) -> list[int]:
+    """The positions of the words that stay once repetition loops are removed."""
+    words = list(words)
+    kept = list(range(len(words)))
     changed = True
     while changed:
         changed = False
@@ -71,9 +71,29 @@ def collapse_repeats(text: str, min_repeats: int = 3) -> str:
                     n += 1
                 if n >= min_repeats and any(unit):
                     del words[i + size : i + n * size]
+                    del kept[i + size : i + n * size]
                     changed = True
                 i += 1
-    return " ".join(words)
+    return kept
+
+
+def collapse_repeats(text: str, min_repeats: int = 3) -> str:
+    """'we will we will we will we will go' -> 'we will go'. A phrase of 1-8 words said
+    `min_repeats` or more times in a row is kept once. Shorter runs ("no, no") stay."""
+    words = text.split()
+    return " ".join(words[i] for i in _without_repeats(words, min_repeats))
+
+
+def _collapse_words(segment):
+    """The same clean-up for the segment's timed words, so they keep matching its text. If the
+    two cannot be lined up, the word times are dropped rather than left wrong."""
+    timed = getattr(segment, "words", None)
+    if not timed:
+        return None
+    written = segment.text.split()
+    if len(timed) != len(written):
+        return None
+    return [timed[i] for i in _without_repeats(written)]
 
 
 def clean(segments: list, stats: Stats | None = None) -> list:
@@ -100,7 +120,7 @@ def clean(segments: list, stats: Stats | None = None) -> list:
             shorter = collapse_repeats(text)
             if shorter != text:
                 stats.loops += 1
-                s = replace(s, text=shorter)
+                s = replace(s, text=shorter, words=_collapse_words(s)) if hasattr(s, "words") else replace(s, text=shorter)
 
         prev = out[-1] if out else None
         if prev is not None and _norm(prev.text) == _norm(s.text) and s.start - prev.end <= DUPLICATE_GAP:

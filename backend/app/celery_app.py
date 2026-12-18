@@ -9,6 +9,10 @@ celery_app.conf.update(
     task_acks_late=True,  # a job is only removed from the queue once it finished
     worker_prefetch_multiplier=1,  # long AI jobs: take one at a time
     task_track_started=True,
+    # Redis hands a job out again if it is not finished within this time, which would process a
+    # long meeting twice. The default is 1 hour. The cost: after a hard crash (power cut), the
+    # interrupted job is only retried once this time has passed.
+    broker_transport_options={"visibility_timeout": int(os.environ.get("JOB_TIMEOUT_SECONDS", "14400"))},
 )
 
 # Google Meet: poll for missed recordings and keep push subscriptions alive.

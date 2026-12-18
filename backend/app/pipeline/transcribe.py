@@ -24,6 +24,15 @@ WHISPER_BEAM_SIZE = int(os.environ.get("WHISPER_BEAM_SIZE", "5") or 5)
 
 
 @dataclass
+class Word:
+    """One word as Whisper wrote it: `text` keeps its leading space and punctuation."""
+
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
 class Segment:
     start: float  # seconds from the start of the recording
     end: float
@@ -32,6 +41,9 @@ class Segment:
     avg_logprob: float | None = None
     no_speech_prob: float | None = None
     compression_ratio: float | None = None
+    # When each word was said. Batched decoding returns blocks of up to 30 seconds that can hold
+    # several people, so diarize.py needs these to cut a block where the speaker changes.
+    words: list[Word] | None = None
 
 
 _models: dict = {}
@@ -100,6 +112,7 @@ def transcribe(
         beam_size=beam_size or WHISPER_BEAM_SIZE,
         initial_prompt=(f"Names and terms in this meeting: {WHISPER_PROMPT}." if WHISPER_PROMPT else None),
         hotwords=WHISPER_PROMPT or None,
+        word_timestamps=True,  # see Segment.words
     )
     audio = load_wav(wav)
     if batch > 0:
@@ -119,6 +132,7 @@ def transcribe(
                     avg_logprob=getattr(s, "avg_logprob", None),
                     no_speech_prob=getattr(s, "no_speech_prob", None),
                     compression_ratio=getattr(s, "compression_ratio", None),
+                    words=[Word(w.start, w.end, w.word) for w in getattr(s, "words", None) or []] or None,
                 )
             )
     if clean:
