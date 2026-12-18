@@ -14,6 +14,7 @@ run when OLLAMA_URL is set; without it the meeting finishes with the transcript 
 import logging
 import os
 import shutil
+import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -40,11 +41,34 @@ log = logging.getLogger(__name__)
 WORK_DIR = Path(os.environ.get("WORK_DIR", os.environ.get("UPLOAD_DIR", "/data/uploads") + "/work"))
 
 
+# meeting id -> (stage now running, when it started). Used to time each stage.
+_clock: dict[int, tuple[str, float]] = {}
+TIMED_STAGES = {"processing", "transcribing", "diarizing", "indexing", "summarising", "verifying"}
+
+
 def set_status(db, meeting: Meeting, status: str, error: str | None = None) -> None:
+    """Moves the meeting to the next stage and records how long the previous one took in
+    Meeting.stage_seconds, e.g. {"transcribing": 25.1, "diarizing": 61.0, ...}."""
+    now = time.monotonic()
+    if status == "processing":  # a new run starts from zero
+        meeting.stage_seconds = {}
+        _clock.pop(meeting.id, None)
+    previous = _clock.pop(meeting.id, None)
+    if previous is not None:
+        stage, started = previous
+        timings = dict(meeting.stage_seconds or {})
+        timings[stage] = round(timings.get(stage, 0.0) + now - started, 1)
+        meeting.stage_seconds = timings
+    if status in TIMED_STAGES:
+        _clock[meeting.id] = (status, now)
     meeting.status = status
     meeting.error = error
     db.commit()
     log.info("meeting %s -> %s", meeting.id, status)
+    if status in ("done", "failed") and meeting.stage_seconds:
+        total = sum(meeting.stage_seconds.values())
+        parts = ", ".join(f"{k} {v:.0f}s" for k, v in meeting.stage_seconds.items())
+        log.info("meeting %s took %.0fs: %s", meeting.id, total, parts)
 
 
 @celery_app.task(name="process_meeting")

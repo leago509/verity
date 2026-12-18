@@ -145,6 +145,7 @@ class MeetingDetailOut(MeetingSummaryOut):
     claims: list[ClaimOut] = []
     transcript: list[TranscriptSegmentOut] = []
     mentioned_names: list[str] = []
+    stage_seconds: dict[str, float] = {}  # how long each processing stage took (NFR-01)
 
 
 def get_own_meeting(db: Session, user: User, meeting_id: int) -> Meeting:
@@ -246,6 +247,7 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
         claims=claims,
         transcript=segments,
         mentioned_names=m.mentioned_names or [],
+        stage_seconds=m.stage_seconds or {},
     )
 
 

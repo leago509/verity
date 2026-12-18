@@ -526,8 +526,64 @@ def test_transcribe_uses_batched_decoding_when_asked(monkeypatch, tmp_path):
             seg = SimpleNamespace(start=0.0, end=1.0, text=" hi ")
             return iter([seg]), SimpleNamespace(language="en", language_probability=0.99)
 
-    monkeypatch.setattr(tr, "get_model", lambda: Fake("plain"))
-    monkeypatch.setattr(tr, "get_batched", lambda: Fake("batched"))
+    monkeypatch.setattr(tr, "get_model", lambda name=None: Fake("plain"))
+    monkeypatch.setattr(tr, "get_batched", lambda name=None: Fake("batched"))
     assert tr.transcribe(wav, batch_size=8)[0].text == "hi"
     tr.transcribe(wav, batch_size=0)
     assert calls == [("batched", 8), ("plain", None)]
+
+
+# ---------- speed settings ----------
+
+def test_context_size_fits_the_prompt_in_a_few_fixed_sizes(monkeypatch):
+    monkeypatch.setattr(minutes, "OLLAMA_NUM_CTX", 16384)
+    assert minutes.context_size("x" * 3000) == 4096
+    assert minutes.context_size("x" * 12000) == 8192
+    assert minutes.context_size("x" * 30000) == 16384
+    assert minutes.context_size("x" * 200000) == 16384  # never above the configured limit
+
+
+def test_chat_keeps_the_model_loaded_and_caps_the_answer(monkeypatch):
+    sent = {}
+
+    class Res:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "{}"}}
+
+    monkeypatch.setattr(minutes, "OLLAMA_URL", "http://ollama:11434")
+    monkeypatch.setattr(minutes.requests, "post", lambda url, json, timeout: sent.update(json) or Res())
+    minutes._chat("hello")
+    assert sent["keep_alive"] == minutes.OLLAMA_KEEP_ALIVE
+    assert sent["options"]["num_predict"] == minutes.OLLAMA_NUM_PREDICT
+    assert sent["options"]["num_ctx"] == 4096
+
+
+@needs_ffmpeg
+def test_each_stage_is_timed(tmp_path, work_dir, monkeypatch, fake_models, llm, client, auth):
+    from .test_api import audio
+
+    def fake_audio(parts, wav):
+        wav.parent.mkdir(parents=True, exist_ok=True)
+        wav.write_bytes(b"")
+        return 22.0
+
+    monkeypatch.setattr(tasks.audio, "prepare_audio", fake_audio)
+    fake_transcriber(monkeypatch, TRANSCRIPT)
+    mid = int(client.post("/upload", headers=auth, files=audio(), data={"title": "T"}).json()["meeting_id"])
+    tasks.process_meeting.apply(args=[mid])
+    times = client.get(f"/meetings/{mid}", headers=auth).json()["stage_seconds"]
+    assert {"processing", "transcribing", "indexing", "summarising", "verifying"} <= set(times)
+    assert all(v >= 0 for v in times.values())
+
+
+def test_word_error_rate():
+    from app.bench import word_error_rate
+
+    assert word_error_rate("Good afternoon, Professor Nelson.", "good afternoon professor nelson") == 0.0
+    assert word_error_rate("this is my friend lucy", "this is my friend lacey") == 0.2  # one wrong word
+    assert word_error_rate("this is my friend lucy", "this is friend lucy") == 0.2  # one missing
+    assert word_error_rate("hello there", "hello hello there") == 0.5  # one extra
+    assert word_error_rate("", "") == 0.0

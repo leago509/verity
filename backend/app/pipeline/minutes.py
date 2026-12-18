@@ -28,7 +28,12 @@ log = logging.getLogger(__name__)
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")  # empty = stage is off
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:3b")
-OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "16384"))
+OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "16384"))  # the most the model may read at once
+# Keep the model in memory between meetings. Ollama's default (5 minutes) means most meetings
+# pay the loading time again.
+OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
+# Upper limit on the answer's length, so a model that starts rambling cannot run for minutes.
+OLLAMA_NUM_PREDICT = int(os.environ.get("OLLAMA_NUM_PREDICT", "2048"))
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "900"))  # seconds per request
 # About 4 characters per token: 36k characters leaves room for the prompt and the answer.
 WINDOW_CHARS = int(os.environ.get("MINUTES_WINDOW_CHARS", "36000"))
@@ -206,6 +211,17 @@ def ensure_model() -> None:
         raise PipelineError(f"Could not download the minutes model {OLLAMA_MODEL}: {exc}") from exc
 
 
+def context_size(prompt: str) -> int:
+    """Smallest of 4k / 8k / 16k tokens that fits the prompt plus the answer. A smaller
+    context uses less memory and starts faster on low-end machines. Only these few sizes
+    are used, because Ollama reloads the model whenever the size changes."""
+    needed = len(prompt) // 3 + OLLAMA_NUM_PREDICT  # ~3 characters per token, on the safe side
+    for size in (4096, 8192, 16384, 32768):
+        if needed <= size:
+            return min(size, OLLAMA_NUM_CTX)
+    return OLLAMA_NUM_CTX
+
+
 def _chat(prompt: str) -> str:
     try:
         r = requests.post(
@@ -215,7 +231,12 @@ def _chat(prompt: str) -> str:
                 "messages": [{"role": "user", "content": prompt}],
                 "format": SCHEMA,
                 "stream": False,
-                "options": {"temperature": 0.1, "num_ctx": OLLAMA_NUM_CTX},
+                "keep_alive": OLLAMA_KEEP_ALIVE,
+                "options": {
+                    "temperature": 0.1,
+                    "num_ctx": context_size(prompt),
+                    "num_predict": OLLAMA_NUM_PREDICT,
+                },
             },
             timeout=OLLAMA_TIMEOUT,
         )
