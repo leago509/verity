@@ -18,6 +18,9 @@ MODEL_CACHE_DIR = os.environ.get("MODEL_CACHE_DIR", "/models")
 # Batched decoding: cuts the audio at silences and decodes several pieces at once. Faster on
 # long recordings; 0 turns it off (the original one-piece-at-a-time decoding).
 WHISPER_BATCH_SIZE = int(os.environ.get("WHISPER_BATCH_SIZE", "8") or 0)
+# How many candidate transcriptions Whisper compares at each step. 5 is more accurate, 1 is
+# about twice as fast. app/bench.py measures both on a real recording.
+WHISPER_BEAM_SIZE = int(os.environ.get("WHISPER_BEAM_SIZE", "5") or 5)
 
 
 @dataclass
@@ -25,31 +28,35 @@ class Segment:
     start: float  # seconds from the start of the recording
     end: float
     text: str
+    # Whisper's own confidence numbers, used by cleanup.py. None when unknown.
+    avg_logprob: float | None = None
+    no_speech_prob: float | None = None
+    compression_ratio: float | None = None
 
 
-_model = None
+_models: dict = {}
 
 
-def get_model():
-    """Loads the model once per worker process. The first call downloads it (about 150 MB
+def get_model(name: str | None = None):
+    """Loads a model once per worker process. The first call downloads it (about 150 MB
     for 'base') into MODEL_CACHE_DIR, so later runs and restarts are fast."""
-    global _model
-    if _model is None:
+    name = name or WHISPER_MODEL
+    if name not in _models:
         from faster_whisper import WhisperModel  # imported here: only the worker needs it
 
         from .cpu import cpu_threads
 
         threads = cpu_threads()
-        log.info("loading whisper model %s (%s, %s, %d threads)", WHISPER_MODEL, WHISPER_DEVICE, WHISPER_COMPUTE, threads)
+        log.info("loading whisper model %s (%s, %s, %d threads)", name, WHISPER_DEVICE, WHISPER_COMPUTE, threads)
         # faster-whisper uses 4 threads unless told otherwise, however many cores there are
-        _model = WhisperModel(
-            WHISPER_MODEL,
+        _models[name] = WhisperModel(
+            name,
             device=WHISPER_DEVICE,
             compute_type=WHISPER_COMPUTE,
             download_root=MODEL_CACHE_DIR,
             cpu_threads=threads,
         )
-    return _model
+    return _models[name]
 
 
 def load_wav(wav: Path):
@@ -63,39 +70,59 @@ def load_wav(wav: Path):
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-_batched = None
+_batched: dict = {}
 
 
-def get_batched():
-    global _batched
-    if _batched is None:
+def get_batched(name: str | None = None):
+    name = name or WHISPER_MODEL
+    if name not in _batched:
         from faster_whisper import BatchedInferencePipeline
 
-        _batched = BatchedInferencePipeline(model=get_model())
-    return _batched
+        _batched[name] = BatchedInferencePipeline(model=get_model(name))
+    return _batched[name]
 
 
-def transcribe(wav: Path, batch_size: int | None = None) -> list[Segment]:
-    """`batch_size` overrides WHISPER_BATCH_SIZE (the benchmark uses this)."""
+def transcribe(
+    wav: Path,
+    batch_size: int | None = None,
+    model: str | None = None,
+    beam_size: int | None = None,
+    clean: bool = True,
+) -> list[Segment]:
+    """The arguments override the settings above (the benchmark uses this). With `clean`,
+    known Whisper mistakes are removed (see cleanup.py)."""
     batch = WHISPER_BATCH_SIZE if batch_size is None else batch_size
     options = dict(
         language=WHISPER_LANGUAGE or None,
         vad_filter=True,  # skip silence: faster, and avoids made-up text over quiet parts
         # Gentler than the defaults so short or quiet words (a name said on its own) are kept.
         vad_parameters={"threshold": 0.35, "min_silence_duration_ms": 1000, "speech_pad_ms": 400},
-        beam_size=5,
+        beam_size=beam_size or WHISPER_BEAM_SIZE,
         initial_prompt=(f"Names and terms in this meeting: {WHISPER_PROMPT}." if WHISPER_PROMPT else None),
         hotwords=WHISPER_PROMPT or None,
     )
     audio = load_wav(wav)
     if batch > 0:
-        segments, info = get_batched().transcribe(audio, batch_size=batch, **options)
+        segments, info = get_batched(model).transcribe(audio, batch_size=batch, **options)
     else:
-        segments, info = get_model().transcribe(audio, **options)
+        segments, info = get_model(model).transcribe(audio, **options)
     log.info("detected language %s (%.0f%%)", info.language, info.language_probability * 100)
     result = []
     for s in segments:  # `segments` is a generator: the real work happens as we loop
         text = s.text.strip()
         if text:
-            result.append(Segment(start=round(s.start, 2), end=round(s.end, 2), text=text))
+            result.append(
+                Segment(
+                    start=round(s.start, 2),
+                    end=round(s.end, 2),
+                    text=text,
+                    avg_logprob=getattr(s, "avg_logprob", None),
+                    no_speech_prob=getattr(s, "no_speech_prob", None),
+                    compression_ratio=getattr(s, "compression_ratio", None),
+                )
+            )
+    if clean:
+        from .cleanup import clean as clean_up
+
+        result = clean_up(result)
     return result
