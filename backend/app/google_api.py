@@ -90,12 +90,16 @@ def revoke(token: str) -> None:
 
 def access_token(conn) -> str:
     """Trades the stored refresh token for a short-lived access token."""
+    try:
+        refresh_token = decrypt(conn.refresh_token_enc)
+    except Exception as exc:  # encrypted with a different TOKEN_ENCRYPTION_KEY / SECRET_KEY
+        raise GoogleAuthError("The saved Google login can't be read (the encryption key changed)") from exc
     res = requests.post(
         TOKEN_URL,
         data={
             "client_id": CLIENT_ID,
             "client_secret": CLIENT_SECRET,
-            "refresh_token": decrypt(conn.refresh_token_enc),
+            "refresh_token": refresh_token,
             "grant_type": "refresh_token",
         },
         timeout=TIMEOUT,

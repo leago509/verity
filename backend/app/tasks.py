@@ -4,13 +4,17 @@ process_meeting runs the AI stages in order, updating Meeting.status as it goes:
 
     uploaded -> processing (prepare audio) -> transcribing -> ... -> done
 
-Built so far: prepare audio, transcribe. Still to add: speakers (diarizing), indexing,
-summarising, verifying. Add each one between "transcribing" and "done".
+    uploaded -> processing -> transcribing -> diarizing -> indexing -> summarising
+             -> verifying -> done        (or failed, with a readable reason, at any point)
+
+Stages 1-6 (audio, transcript, speakers) always run. Stages 7-9 (index, minutes, claim check)
+run when OLLAMA_URL is set; without it the meeting finishes with the transcript only.
 """
 
 import logging
 import os
 import shutil
+import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -21,8 +25,15 @@ from sqlalchemy.exc import IntegrityError
 from . import google_api
 from .celery_app import celery_app
 from .db import SessionLocal
-from .models import GoogleConnection, Meeting, RecordingIngestion, TranscriptSegment
-from .pipeline import PipelineError, audio, transcribe
+from .models import (
+    Evidence,
+    GoogleConnection,
+    Meeting,
+    RecordingIngestion,
+    Statement,
+    TranscriptSegment,
+)
+from .pipeline import PipelineError, audio, diarize, indexing, minutes, names, transcribe, verify
 
 log = logging.getLogger(__name__)
 
@@ -30,11 +41,34 @@ log = logging.getLogger(__name__)
 WORK_DIR = Path(os.environ.get("WORK_DIR", os.environ.get("UPLOAD_DIR", "/data/uploads") + "/work"))
 
 
+# meeting id -> (stage now running, when it started). Used to time each stage.
+_clock: dict[int, tuple[str, float]] = {}
+TIMED_STAGES = {"processing", "transcribing", "diarizing", "indexing", "summarising", "verifying"}
+
+
 def set_status(db, meeting: Meeting, status: str, error: str | None = None) -> None:
+    """Moves the meeting to the next stage and records how long the previous one took in
+    Meeting.stage_seconds, e.g. {"transcribing": 25.1, "diarizing": 61.0, ...}."""
+    now = time.monotonic()
+    if status == "processing":  # a new run starts from zero
+        meeting.stage_seconds = {}
+        _clock.pop(meeting.id, None)
+    previous = _clock.pop(meeting.id, None)
+    if previous is not None:
+        stage, started = previous
+        timings = dict(meeting.stage_seconds or {})
+        timings[stage] = round(timings.get(stage, 0.0) + now - started, 1)
+        meeting.stage_seconds = timings
+    if status in TIMED_STAGES:
+        _clock[meeting.id] = (status, now)
     meeting.status = status
     meeting.error = error
     db.commit()
     log.info("meeting %s -> %s", meeting.id, status)
+    if status in ("done", "failed") and meeting.stage_seconds:
+        total = sum(meeting.stage_seconds.values())
+        parts = ", ".join(f"{k} {v:.0f}s" for k, v in meeting.stage_seconds.items())
+        log.info("meeting %s took %.0fs: %s", meeting.id, total, parts)
 
 
 @celery_app.task(name="process_meeting")
@@ -65,9 +99,29 @@ def process_meeting(meeting_id: int) -> None:
             TranscriptSegment(meeting_id=meeting_id, idx=i, start_s=s.start, end_s=s.end, text=s.text)
             for i, s in enumerate(segments)
         )
+        meeting.mentioned_names = names.find_names([s.text for s in segments])
+        log.info("meeting %s: %d possible names found", meeting_id, len(meeting.mentioned_names))
         db.commit()
 
-        # --- next stages go here: speakers, indexing, summarising, verifying ---
+        # Stage 3: who said what. Optional: if it is off or fails, the transcript is kept as is.
+        if diarize.enabled():
+            set_status(db, meeting, "diarizing")
+        labels = diarize.speaker_labels(wav, segments)
+        if any(labels):
+            rows = db.scalars(
+                select(TranscriptSegment)
+                .where(TranscriptSegment.meeting_id == meeting_id)
+                .order_by(TranscriptSegment.idx)
+            ).all()
+            for row, label in zip(rows, labels):
+                row.speaker = label
+            db.commit()
+
+        # Stages 7-9: minutes and claim checking
+        if minutes.enabled():
+            write_minutes(db, meeting)
+        else:
+            log.info("OLLAMA_URL not set, finishing with the transcript only")
 
         set_status(db, meeting, "done")
     except PipelineError as exc:
@@ -85,6 +139,85 @@ def process_meeting(meeting_id: int) -> None:
     finally:
         shutil.rmtree(work, ignore_errors=True)
         db.close()
+
+
+# Open questions are shown in the minutes but not checked: a question is neither true nor false.
+UNCHECKED_KINDS = {"open_question"}
+
+
+def statements_from_minutes(meeting_id: int, m: minutes.Minutes) -> list[tuple[Statement, list[float]]]:
+    """One row per statement, in the order the minutes show them, each with the transcript
+    times the model cited for it."""
+    rows: list[tuple[Statement, list[float]]] = []
+
+    def add(times, **kw):
+        rows.append((Statement(meeting_id=meeting_id, position=len(rows), **kw), times))
+
+    for p in m.summary:
+        add(p.times, kind="summary", text=p.text)
+    for p in m.discussion_points:
+        add(p.times, kind="discussion_point", topic=p.topic[:255], text=p.summary or p.topic)
+    for d in m.decisions:
+        add(d.times, kind="decision", text=d.text)
+    for q in m.open_questions:
+        add(q.times, kind="open_question", text=q.text)
+    for a in m.action_items:
+        add(
+            a.times,
+            kind="action_item",
+            text=a.task,
+            assignee=(a.owner or None) and a.owner[:255],
+            due=(a.deadline or None) and a.deadline[:64],
+            priority=a.priority,
+        )
+    return rows
+
+
+def write_minutes(db, meeting: Meeting) -> None:
+    rows = db.scalars(
+        select(TranscriptSegment)
+        .where(TranscriptSegment.meeting_id == meeting.id)
+        .order_by(TranscriptSegment.idx)
+    ).all()
+    segments = [indexing.SegmentRow(r.id, r.start_s, r.end_s, r.speaker, r.text) for r in rows]
+
+    # Stage 7: chunk, embed, index
+    set_status(db, meeting, "indexing")
+    index = indexing.build_index(meeting.id, segments)
+
+    # Stage 8: minutes and action items
+    set_status(db, meeting, "summarising")
+    result = minutes.generate_minutes(segments)
+    # A rerun replaces the old minutes. Evidence first, for databases without cascades.
+    old = select(Statement.id).where(Statement.meeting_id == meeting.id)
+    db.execute(delete(Evidence).where(Evidence.statement_id.in_(old)))
+    db.execute(delete(Statement).where(Statement.meeting_id == meeting.id))
+    pairs = statements_from_minutes(meeting.id, result)
+    if not pairs:
+        raise PipelineError("The minutes model found nothing to report in this meeting")
+    statements = [st for st, _ in pairs]
+    db.add_all(statements)
+    db.commit()
+
+    # Stage 9: check every statement against the transcript
+    set_status(db, meeting, "verifying")
+    valid_ids = {s.id for s in segments}
+    for st, times in pairs:
+        if st.kind in UNCHECKED_KINDS or verify.is_overview(st.text):
+            continue
+        v = verify.verify_claim(st.text, index, times)
+        st.verdict, st.nli_label, st.confidence = v.classification, v.nli_label, v.score
+        st.evidence = [
+            Evidence(segment_id=seg_id, retrieval_score=sim, entailment_score=ent)
+            for seg_id, sim, ent in v.evidence
+            if seg_id in valid_ids
+        ]
+    db.commit()
+    counts: dict[str, int] = {}
+    for st in statements:
+        if st.verdict:
+            counts[st.verdict] = counts.get(st.verdict, 0) + 1
+    log.info("meeting %s: %d statements checked %s", meeting.id, len(statements), counts)
 
 
 # ---------------------------------------------------------------------------
