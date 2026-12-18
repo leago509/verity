@@ -1,0 +1,445 @@
+{
+    "project": "VERITY",
+    "handoff": "H3",
+    "description": "AI-generated meeting minutes and claim verification results",
+    "retrieval_metric_note": "ChromaDB values are distances, not similarity scores. Lower distances indicate closer retrieval matches.",
+    "minutes": {
+        "meeting_summary": "The meeting discussed the progress of the back-end and front-end development for a system. The back-end side has been set up with authentication, but it is not yet connected to the front-end. The front-end side has been developed for the lock-in-page and registration page, and the system's flow has been designed. However, the audio translation functionality is not yet connected to the back-end.",
+        "discussion_points": [],
+        "decisions": [],
+        "open_questions": []
+    },
+    "action_items": [
+        {
+            "task": "Connect the back-end to the audio translation functionality",
+            "owner": "Not stated",
+            "deadline": "Not stated",
+            "priority": "Not stated",
+            "evidence": "SPEAKER_01: the system will walk like Kilo. If the record that audio is translated correctly or failed, it already shows but it's just like the example, not we haven't connected with the back-end.",
+            "related_claim_id": "CLAIM_007",
+            "verification_label": "Unsupported",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "neutral"
+        }
+    ],
+    "claims": [
+        {
+            "claim_id": "CLAIM_001",
+            "claim": "The meeting discussed backend and frontend development progress.",
+            "source": "meeting_summary",
+            "verification_label": "Partially Supported",
+            "verification_reason": "Backend and frontend progress are discussed, but evidence is spread across separate segments.",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "contradiction",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_001",
+                "SEG_003"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_001",
+                    "speaker": "SPEAKER_00",
+                    "start": 0.0,
+                    "end": 5.94,
+                    "text": "Okay so the first thing that has been done for the back-end side, basically my side is the back-end",
+                    "chroma_distance": 1.0509190559387207,
+                    "nli_label": "contradiction",
+                    "nli_probabilities": {
+                        "contradiction": 0.8443,
+                        "entailment": 0.0009,
+                        "neutral": 0.1547
+                    }
+                },
+                {
+                    "segment_id": "SEG_006",
+                    "speaker": "SPEAKER_01",
+                    "start": 31.98,
+                    "end": 34.58,
+                    "text": "not we haven't connected with the back-end.",
+                    "chroma_distance": 1.0767408609390259,
+                    "nli_label": "contradiction",
+                    "nli_probabilities": {
+                        "contradiction": 0.9763,
+                        "entailment": 0.0002,
+                        "neutral": 0.0235
+                    }
+                },
+                {
+                    "segment_id": "SEG_003",
+                    "speaker": "SPEAKER_01",
+                    "start": 11.54,
+                    "end": 17.9,
+                    "text": "I have some part of the front end and for the first lock-in-page and also the registration",
+                    "chroma_distance": 1.4221391677856445,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0311,
+                        "entailment": 0.0072,
+                        "neutral": 0.9617
+                    }
+                }
+            ]
+        },
+        {
+            "claim_id": "CLAIM_002",
+            "claim": "The backend has been set up.",
+            "source": "meeting_summary",
+            "verification_label": "Partially Supported",
+            "verification_reason": "Backend work is mentioned, but complete setup is not established.",
+            "ragas_faithfulness_score": 1.0,
+            "nli_label": "entailment",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_001",
+                "SEG_002"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_001",
+                    "speaker": "SPEAKER_00",
+                    "start": 0.0,
+                    "end": 5.94,
+                    "text": "Okay so the first thing that has been done for the back-end side, basically my side is the back-end",
+                    "chroma_distance": 0.7902774810791016,
+                    "nli_label": "entailment",
+                    "nli_probabilities": {
+                        "contradiction": 0.0008,
+                        "entailment": 0.9729,
+                        "neutral": 0.0263
+                    }
+                },
+                {
+                    "segment_id": "SEG_006",
+                    "speaker": "SPEAKER_01",
+                    "start": 31.98,
+                    "end": 34.58,
+                    "text": "not we haven't connected with the back-end.",
+                    "chroma_distance": 0.8132243156433105,
+                    "nli_label": "contradiction",
+                    "nli_probabilities": {
+                        "contradiction": 0.9981,
+                        "entailment": 0.0002,
+                        "neutral": 0.0017
+                    }
+                },
+                {
+                    "segment_id": "SEG_003",
+                    "speaker": "SPEAKER_01",
+                    "start": 11.54,
+                    "end": 17.9,
+                    "text": "I have some part of the front end and for the first lock-in-page and also the registration",
+                    "chroma_distance": 1.2985970973968506,
+                    "nli_label": "contradiction",
+                    "nli_probabilities": {
+                        "contradiction": 0.9762,
+                        "entailment": 0.0065,
+                        "neutral": 0.0173
+                    }
+                }
+            ]
+        },
+        {
+            "claim_id": "CLAIM_003",
+            "claim": "Authentication is available but is not yet connected.",
+            "source": "meeting_summary",
+            "verification_label": "Supported",
+            "verification_reason": "SEG_002 directly states that authentication is available but not connected.",
+            "ragas_faithfulness_score": 1.0,
+            "nli_label": "entailment",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_002"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_002",
+                    "speaker": "SPEAKER_00",
+                    "start": 5.94,
+                    "end": 11.54,
+                    "text": "scale. So everything is set up, the authentication is there but still not connected. So yeah, what about you, man?",
+                    "chroma_distance": 0.7434608340263367,
+                    "nli_label": "entailment",
+                    "nli_probabilities": {
+                        "contradiction": 0.0001,
+                        "entailment": 0.9971,
+                        "neutral": 0.0028
+                    }
+                },
+                {
+                    "segment_id": "SEG_006",
+                    "speaker": "SPEAKER_01",
+                    "start": 31.98,
+                    "end": 34.58,
+                    "text": "not we haven't connected with the back-end.",
+                    "chroma_distance": 1.3096117973327637,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0002,
+                        "entailment": 0.0006,
+                        "neutral": 0.9992
+                    }
+                },
+                {
+                    "segment_id": "SEG_003",
+                    "speaker": "SPEAKER_01",
+                    "start": 11.54,
+                    "end": 17.9,
+                    "text": "I have some part of the front end and for the first lock-in-page and also the registration",
+                    "chroma_distance": 1.5985914468765259,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.2081,
+                        "entailment": 0.0115,
+                        "neutral": 0.7804
+                    }
+                }
+            ]
+        },
+        {
+            "claim_id": "CLAIM_004",
+            "claim": "The frontend lock-in page and registration page have been developed.",
+            "source": "meeting_summary",
+            "verification_label": "Partially Supported",
+            "verification_reason": "Frontend pages are mentioned, but the transcript only describes some frontend work.",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "entailment",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_003",
+                "SEG_004"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_003",
+                    "speaker": "SPEAKER_01",
+                    "start": 11.54,
+                    "end": 17.9,
+                    "text": "I have some part of the front end and for the first lock-in-page and also the registration",
+                    "chroma_distance": 0.5188966989517212,
+                    "nli_label": "entailment",
+                    "nli_probabilities": {
+                        "contradiction": 0.0002,
+                        "entailment": 0.9883,
+                        "neutral": 0.0115
+                    }
+                },
+                {
+                    "segment_id": "SEG_004",
+                    "speaker": "SPEAKER_01",
+                    "start": 17.9,
+                    "end": 24.18,
+                    "text": "page, you'll just have page and also how the system will walk like Kilo. If the record",
+                    "chroma_distance": 1.2988489866256714,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.4319,
+                        "entailment": 0.0179,
+                        "neutral": 0.5502
+                    }
+                },
+                {
+                    "segment_id": "SEG_001",
+                    "speaker": "SPEAKER_00",
+                    "start": 0.0,
+                    "end": 5.94,
+                    "text": "Okay so the first thing that has been done for the back-end side, basically my side is the back-end",
+                    "chroma_distance": 1.4800692796707153,
+                    "nli_label": "contradiction",
+                    "nli_probabilities": {
+                        "contradiction": 0.9719,
+                        "entailment": 0.0001,
+                        "neutral": 0.028
+                    }
+                }
+            ]
+        },
+        {
+            "claim_id": "CLAIM_005",
+            "claim": "The system's flow has been designed.",
+            "source": "meeting_summary",
+            "verification_label": "Unsupported",
+            "verification_reason": "The transcript does not clearly establish that the system flow was designed.",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "neutral",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_004"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_004",
+                    "speaker": "SPEAKER_01",
+                    "start": 17.9,
+                    "end": 24.18,
+                    "text": "page, you'll just have page and also how the system will walk like Kilo. If the record",
+                    "chroma_distance": 1.3689906597137451,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.027,
+                        "entailment": 0.3181,
+                        "neutral": 0.6549
+                    }
+                },
+                {
+                    "segment_id": "SEG_001",
+                    "speaker": "SPEAKER_00",
+                    "start": 0.0,
+                    "end": 5.94,
+                    "text": "Okay so the first thing that has been done for the back-end side, basically my side is the back-end",
+                    "chroma_distance": 1.576326608657837,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0006,
+                        "entailment": 0.0069,
+                        "neutral": 0.9925
+                    }
+                },
+                {
+                    "segment_id": "SEG_006",
+                    "speaker": "SPEAKER_01",
+                    "start": 31.98,
+                    "end": 34.58,
+                    "text": "not we haven't connected with the back-end.",
+                    "chroma_distance": 1.5952017307281494,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.3257,
+                        "entailment": 0.0022,
+                        "neutral": 0.6721
+                    }
+                }
+            ]
+        },
+        {
+            "claim_id": "CLAIM_006",
+            "claim": "The audio translation functionality is not yet connected to the backend.",
+            "source": "meeting_summary",
+            "verification_label": "Unsupported",
+            "verification_reason": "The retrieved evidence does not establish that audio translation is disconnected from the backend.",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "neutral",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_005",
+                "SEG_006"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_005",
+                    "speaker": "SPEAKER_01",
+                    "start": 24.18,
+                    "end": 31.98,
+                    "text": "that audio is translated correctly or failed, it already shows but it's just like the example,",
+                    "chroma_distance": 0.6687984466552734,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.1372,
+                        "entailment": 0.0007,
+                        "neutral": 0.8621
+                    }
+                },
+                {
+                    "segment_id": "SEG_006",
+                    "speaker": "SPEAKER_01",
+                    "start": 31.98,
+                    "end": 34.58,
+                    "text": "not we haven't connected with the back-end.",
+                    "chroma_distance": 1.1332578659057617,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0002,
+                        "entailment": 0.0004,
+                        "neutral": 0.9995
+                    }
+                },
+                {
+                    "segment_id": "SEG_001",
+                    "speaker": "SPEAKER_00",
+                    "start": 0.0,
+                    "end": 5.94,
+                    "text": "Okay so the first thing that has been done for the back-end side, basically my side is the back-end",
+                    "chroma_distance": 1.4634342193603516,
+                    "nli_label": "contradiction",
+                    "nli_probabilities": {
+                        "contradiction": 0.9604,
+                        "entailment": 0.0001,
+                        "neutral": 0.0395
+                    }
+                }
+            ]
+        },
+        {
+            "claim_id": "CLAIM_007",
+            "claim": "Connect the backend to the audio translation functionality.",
+            "source": "action_items",
+            "verification_label": "Unsupported",
+            "verification_reason": "No explicit task or commitment to connect the backend to audio translation is stated.",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "neutral",
+            "nli_label_scope": "Top-ranked retrieved evidence only",
+            "manually_reviewed_evidence_segment_ids": [
+                "SEG_005",
+                "SEG_006"
+            ],
+            "evidence": [
+                {
+                    "segment_id": "SEG_005",
+                    "speaker": "SPEAKER_01",
+                    "start": 24.18,
+                    "end": 31.98,
+                    "text": "that audio is translated correctly or failed, it already shows but it's just like the example,",
+                    "chroma_distance": 0.747400164604187,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0037,
+                        "entailment": 0.0008,
+                        "neutral": 0.9955
+                    }
+                },
+                {
+                    "segment_id": "SEG_006",
+                    "speaker": "SPEAKER_01",
+                    "start": 31.98,
+                    "end": 34.58,
+                    "text": "not we haven't connected with the back-end.",
+                    "chroma_distance": 1.3184630870819092,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0151,
+                        "entailment": 0.0001,
+                        "neutral": 0.9849
+                    }
+                },
+                {
+                    "segment_id": "SEG_001",
+                    "speaker": "SPEAKER_00",
+                    "start": 0.0,
+                    "end": 5.94,
+                    "text": "Okay so the first thing that has been done for the back-end side, basically my side is the back-end",
+                    "chroma_distance": 1.3562047481536865,
+                    "nli_label": "neutral",
+                    "nli_probabilities": {
+                        "contradiction": 0.0012,
+                        "entailment": 0.0001,
+                        "neutral": 0.9988
+                    }
+                }
+            ]
+        }
+    ],
+    "verified_action_items": [],
+    "unverified_action_items": [
+        {
+            "task": "Connect the back-end to the audio translation functionality",
+            "owner": "Not stated",
+            "deadline": "Not stated",
+            "priority": "Not stated",
+            "evidence": "SPEAKER_01: the system will walk like Kilo. If the record that audio is translated correctly or failed, it already shows but it's just like the example, not we haven't connected with the back-end.",
+            "related_claim_id": "CLAIM_007",
+            "verification_label": "Unsupported",
+            "ragas_faithfulness_score": 0.0,
+            "nli_label": "neutral"
+        }
+    ]
+}
