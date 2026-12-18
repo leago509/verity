@@ -129,11 +129,12 @@ def sync_now(user: User = Depends(get_current_user)):
 def disconnect(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     conn = db.scalar(select(GoogleConnection).where(GoogleConnection.user_id == user.id))
     if conn is not None:
-        try:
+        try:  # best effort: an unreadable or already-revoked token must not block disconnecting
             google_api.revoke(decrypt(conn.refresh_token_enc))
-        finally:
-            db.delete(conn)
-            db.commit()
+        except Exception as exc:
+            log.warning("could not revoke Google token for user %s: %s", user.id, exc)
+        db.delete(conn)
+        db.commit()
     return Response(status_code=204)
 
 

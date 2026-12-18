@@ -186,3 +186,118 @@ def test_google_meet_meeting_without_parts_uses_file_path(tmp_path, work_dir, mo
     db = SessionLocal()
     assert db.get(Meeting, mid).status == "done"
     db.close()
+
+
+# --- names mentioned -------------------------------------------------------
+
+def spacy_ready():
+    try:
+        import spacy
+
+        spacy.load("en_core_web_sm")
+        return True
+    except Exception:
+        return False
+
+
+needs_spacy = pytest.mark.skipif(not spacy_ready(), reason="spaCy model not installed")
+
+
+@needs_spacy
+def test_find_names_lists_names_even_when_the_tagger_is_unsure():
+    from app.pipeline import names
+
+    found = names.find_names([
+        "Okay so Capri will handle the backend and Abdullah will do the frontend.",
+        "Thanks Leago, can you share the report with Dr. Aisha on Monday?",
+        "Hi Capri, how are you today?",
+    ])
+    assert found[0] == "Capri"  # said twice, so listed first
+    for expected in ("Abdullah", "Leago", "Aisha"):
+        assert expected in found
+    for noise in ("Hi", "Dr", "Monday", "Okay", "Thanks"):
+        assert noise not in found
+
+
+def test_find_names_never_breaks_the_meeting_when_the_model_is_missing(monkeypatch):
+    from app.pipeline import names
+
+    def boom():
+        raise OSError("model not installed")
+
+    monkeypatch.setattr(names, "get_nlp", boom)
+    assert names.find_names(["Capri said hello."]) == []
+
+
+@needs_ffmpeg
+def test_process_meeting_stores_mentioned_names(tmp_path, work_dir, monkeypatch):
+    mid = make_meeting(tmp_path)
+    fake_transcriber(monkeypatch, [Segment(0, 2, "Thanks Capri.")])
+    monkeypatch.setattr(tasks.names, "find_names", lambda texts: ["Capri"])
+    tasks.process_meeting.apply(args=[mid])
+    db = SessionLocal()
+    assert db.get(Meeting, mid).mentioned_names == ["Capri"]
+    db.close()
+
+
+# --- speaker labels --------------------------------------------------------
+
+from app.pipeline import diarize  # noqa: E402
+from app.pipeline.diarize import Turn  # noqa: E402
+
+
+def test_label_segments_uses_the_speaker_who_talks_most_and_numbers_by_first_appearance():
+    turns = [Turn(0, 4, "SPEAKER_01"), Turn(4, 9, "SPEAKER_00")]
+    segs = [Segment(0, 3, "a"), Segment(3, 6, "b"), Segment(6, 9, "c")]
+    # "b" overlaps SPEAKER_01 for 1s and SPEAKER_00 for 2s
+    assert diarize.label_segments(segs, turns) == ["Speaker 1", "Speaker 2", "Speaker 2"]
+
+
+def test_label_segments_gives_a_gap_to_the_nearest_speaker():
+    turns = [Turn(0, 2, "A"), Turn(10, 12, "B")]
+    assert diarize.label_segments([Segment(3, 4, "x"), Segment(8, 9, "y")], turns) == ["Speaker 1", "Speaker 2"]
+
+
+def test_label_segments_without_turns_is_all_none():
+    assert diarize.label_segments([Segment(0, 1, "x")], []) == [None]
+
+
+def test_speaker_labels_off_without_a_token(monkeypatch):
+    monkeypatch.setattr(diarize, "HF_TOKEN", "")
+    assert diarize.speaker_labels(Path("x.wav"), [Segment(0, 1, "x")]) == [None]
+
+
+def test_speaker_labels_survive_a_model_failure(monkeypatch):
+    monkeypatch.setattr(diarize, "HF_TOKEN", "hf_test")
+
+    def boom(wav):
+        raise RuntimeError("gated model, no access")
+
+    monkeypatch.setattr(diarize, "diarize", boom)
+    assert diarize.speaker_labels(Path("x.wav"), [Segment(0, 1, "x")]) == [None]
+
+
+@needs_ffmpeg
+def test_process_meeting_stores_speakers(tmp_path, work_dir, monkeypatch):
+    mid = make_meeting(tmp_path)
+    fake_transcriber(monkeypatch, [Segment(0, 2, "Hello."), Segment(2, 4, "Hi there.")])
+    monkeypatch.setattr(diarize, "HF_TOKEN", "hf_test")
+    monkeypatch.setattr(diarize, "diarize", lambda wav: [Turn(0, 2, "A"), Turn(2, 4, "B")])
+    tasks.process_meeting.apply(args=[mid])
+    db = SessionLocal()
+    meeting = db.get(Meeting, mid)
+    assert meeting.status == "done"
+    assert [s.speaker for s in meeting.segments] == ["Speaker 1", "Speaker 2"]
+    db.close()
+
+
+@needs_ffmpeg
+def test_process_meeting_finishes_without_speakers_when_the_stage_is_off(tmp_path, work_dir, monkeypatch):
+    mid = make_meeting(tmp_path)
+    fake_transcriber(monkeypatch, [Segment(0, 2, "Hello.")])
+    monkeypatch.setattr(diarize, "HF_TOKEN", "")
+    tasks.process_meeting.apply(args=[mid])
+    db = SessionLocal()
+    m = db.get(Meeting, mid)
+    assert m.status == "done" and [s.speaker for s in m.segments] == [None]
+    db.close()

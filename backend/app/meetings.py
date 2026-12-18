@@ -144,6 +144,8 @@ class MeetingDetailOut(MeetingSummaryOut):
     action_items: list[ActionItemOut] = []
     claims: list[ClaimOut] = []
     transcript: list[TranscriptSegmentOut] = []
+    mentioned_names: list[str] = []
+    stage_seconds: dict[str, float] = {}  # how long each processing stage took (NFR-01)
 
 
 def get_own_meeting(db: Session, user: User, meeting_id: int) -> Meeting:
@@ -167,6 +169,11 @@ def to_summary(m: Meeting) -> MeetingSummaryOut:
     )
 
 
+def _sentence(text: str) -> str:
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
 def to_detail(m: Meeting) -> MeetingDetailOut:
     segments = [
         TranscriptSegmentOut(
@@ -178,17 +185,21 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
         )
         for s in m.segments
     ]
-    by_kind: dict[str, list] = {"summary": [], "decision": [], "action_item": []}
-    for st in m.statements:
+    kinds = ("summary", "discussion_point", "decision", "open_question", "action_item")
+    by_kind: dict[str, list] = {k: [] for k in kinds}
+    for st in m.statements:  # already in minutes order (Statement.position)
         by_kind.setdefault(st.kind, []).append(st)
 
     minutes = None
-    if by_kind["summary"] or by_kind["decision"]:
+    if any(by_kind[k] for k in kinds):
         minutes = MinutesOut(
-            executive_summary=" ".join(s.text for s in by_kind["summary"]),
-            discussion_points=[],  # filled in once the summariser produces topics
+            executive_summary=" ".join(_sentence(s.text) for s in by_kind["summary"]),
+            discussion_points=[
+                DiscussionPointOut(topic=s.topic or "Discussion", summary=s.text)
+                for s in by_kind["discussion_point"]
+            ],
             decisions=[s.text for s in by_kind["decision"]],
-            open_questions=[],
+            open_questions=[s.text for s in by_kind["open_question"]],
         )
 
     def first_evidence_time(st) -> float:
@@ -201,7 +212,7 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
             owner=st.assignee,
             task=st.text,
             deadline=st.due,
-            priority=None,  # not stored yet
+            priority=st.priority if st.priority in ("HIGH", "MEDIUM", "LOW") else None,
             timestamp_ref=first_evidence_time(st),
         )
         for st in by_kind["action_item"]
@@ -217,9 +228,10 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
                 result_id=str(st.id),
                 statement_text=st.text,
                 classification=classification,
+                # Support score: the best NLI entailment probability for this claim (0..1).
+                # The field keeps the contract's name; Ragas is not run in the pipeline yet.
                 ragas_score=st.confidence or 0.0,
-                # TODO: store the real NLI label per statement; derived from the verdict for now.
-                nli_label=nli,
+                nli_label=st.nli_label or nli,  # rows from before migration 0005 have no label
                 evidence=[
                     EvidenceOut(segment_id=str(e.segment_id), similarity_score=e.retrieval_score or 0.0)
                     for e in st.evidence
@@ -234,6 +246,8 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
         action_items=action_items,
         claims=claims,
         transcript=segments,
+        mentioned_names=m.mentioned_names or [],
+        stage_seconds=m.stage_seconds or {},
     )
 
 
