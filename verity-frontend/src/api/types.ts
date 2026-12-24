@@ -24,6 +24,12 @@ export interface Api {
   getGoogleMeetConnectUrl(): Promise<string>;
   syncGoogleMeet(): Promise<void>;
   disconnectGoogleMeet(): Promise<void>;
+  /** Live recording from the browser (see pages/RecordPage.tsx). */
+  startRecording(title: string): Promise<{ meeting_id: string }>;
+  /** Pieces are numbered 0, 1, 2 ... Sending the same index again replaces it. */
+  uploadRecordingChunk(meetingId: string, index: number, chunk: Blob): Promise<void>;
+  finishRecording(meetingId: string): Promise<UploadResult>;
+  cancelRecording(meetingId: string): Promise<void>;
   /** Returns an unsubscribe function. */
   subscribeProgress(
     id: string,

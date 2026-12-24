@@ -14,9 +14,12 @@ const PATHS = {
   eyeOff: <><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10Z" /><path d="m3.5 16.5 13-13" /></>,
   file: <path d="M5 2.5h6.5L15.5 6.5v11H5zM11 2.5V7h4.5" />,
   logout: <path d="M8 3.5H3.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H7.5" />,
+  mic: <><path d="M7.5 4.5a2.5 2.5 0 0 1 5 0V10a2.5 2.5 0 0 1-5 0Z" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5" /></>,
   moon: <path d="M16.5 12A7 7 0 0 1 8 3.5a7 7 0 1 0 8.5 8.5Z" />,
   partial: <path d="M4.5 10h11" />,
+  record: <circle cx="10" cy="10" r="5" fill="currentColor" stroke="none" />,
   search: <><circle cx="8.8" cy="8.8" r="5.3" /><path d="m13 13 4 4" /></>,
+  stop: <rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />,
   sun: <><circle cx="10" cy="10" r="3.3" /><path d="M10 1.8v1.7M10 16.5v1.7M1.8 10h1.7M16.5 10h1.7M4.2 4.2l1.2 1.2M14.6 14.6l1.2 1.2M15.8 4.2l-1.2 1.2M5.4 14.6l-1.2 1.2" /></>,
   up: <path d="M10 16V4M5 9l5-5 5 5" />,
   upload: <path d="M10 12.5v-9M6 7l4-4 4 4M3.5 16.5h13" />,
@@ -41,4 +44,4 @@ export default function Icon({ name, className = 'h-5 w-5' }: { name: IconName; 
       {PATHS[name]}
     </svg>
   );
-}
+}

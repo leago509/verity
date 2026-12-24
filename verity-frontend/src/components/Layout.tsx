@@ -87,6 +87,7 @@ export default function Layout() {
           <nav className="flex gap-1" aria-label="Main">
             <NavLink to="/" end className={linkCls}>Dashboard</NavLink>
             <NavLink to="/upload" className={linkCls}>Upload</NavLink>
+            <NavLink to="/record" className={linkCls}>Record</NavLink>
           </nav>
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
@@ -99,4 +100,4 @@ export default function Layout() {
       </main>
     </div>
   );
-}
+}

@@ -44,6 +44,7 @@ ws_router = APIRouter(tags=["progress"])
 # ---------------------------------------------------------------------------
 
 STATUS_TO_API = {
+    "recording": "WAITING_RECORDING",  # live recording from the browser still running
     "uploading": "PENDING",  # waiting for the remaining parts of a multi-part upload
     "uploaded": "PENDING",
     "downloading": "DOWNLOADING",

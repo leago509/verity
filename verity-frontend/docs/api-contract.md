@@ -20,6 +20,16 @@ Errors: FastAPI style `{ "detail": "message" }`.
 | GET | /meetings/{id}/pdf | **501** until PDF export is built |
 | WSS | /ws/meetings/{id} | client sends `{type:"auth", token}` first; server streams `ProgressEvent` `{status, segments_total?, message?}` whenever the status changes, then closes on `COMPLETE`/`FAILED`. Close codes: 4401 not authenticated, 4404 not found |
 
+Live recording from the browser (`src/pages/RecordPage.tsx`, `backend/app/recordings.py`), for
+meetings the platform cannot record:
+
+| Method | Path | Body / response |
+|---|---|---|
+| POST | /recordings | `{title?}` -> **201** `{meeting_id}`. The meeting shows as `WAITING_RECORDING` until finished |
+| PUT | /recordings/{id}/chunks/{index} | raw bytes of one MediaRecorder piece (WebM/Opus), index 0, 1, 2 ... -> 204. Re-sending an index replaces it. 413 over `MAX_CHUNK_MB` or `MAX_UPLOAD_MB` in total |
+| POST | /recordings/{id}/finish | -> **202** `{job_id, meeting_id}`: joins the pieces in order and queues processing. 400 if nothing was recorded, 409 if a piece is missing or it already finished |
+| DELETE | /recordings/{id} | -> 204: cancels and deletes the recording |
+
 IDs are numeric in the database and sent to the frontend as strings (`"12"`).
 
 Meeting `status` values reported by the API (internal pipeline names such as `uploading`, `processing`, `done` are mapped in `backend/app/meetings.py`):
