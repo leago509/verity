@@ -36,7 +36,7 @@ export interface MeetingSummary {
 
 export interface TranscriptSegment {
   segment_id: string;
-  speaker: string; // "Speaker 1" when the name is unknown
+  speaker: string; // "Speaker 1", "Speaker 2"... or "Unknown speaker" when nobody could be matched
   start: number; // seconds from recording start
   end: number;
   text: string;

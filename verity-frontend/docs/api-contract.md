@@ -51,6 +51,11 @@ How the worker fills `MeetingDetail` (stages 7-9, `backend/app/pipeline/`):
   (`VERIFY_SUPPORTED_AT`, `VERIFY_PARTIAL_AT`).
 - `evidence[].similarity_score` is the cosine similarity between the claim and that segment.
 - Action item `owner`, `deadline` and `priority` are `null` unless the transcript states them.
+
+Speakers: `transcript[].speaker` is "Speaker 1", "Speaker 2"... in order of first appearance, or
+"Unknown speaker" when no detected voice matches the line. A transcript line is cut where the
+speaker changes.
+
 If a claim has no evidence, return `evidence: []`: the UI will say "evidence unavailable" (UC-06).
 
 Google Meet integration (`MeetingSummary.source` is `UPLOAD` or `GOOGLE_MEET`):

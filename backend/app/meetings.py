@@ -64,6 +64,8 @@ VERDICT_TO_API = {
     "unsupported": ("UNSUPPORTED", "CONTRADICTION"),
 }
 FINISHED = ("COMPLETE", "FAILED")
+# Shown when a line has no speaker. Never "Speaker 1": that is a real, detected voice.
+UNKNOWN_SPEAKER = "Unknown speaker"
 
 
 def api_status(internal: str) -> str:
@@ -179,7 +181,7 @@ def to_detail(m: Meeting) -> MeetingDetailOut:
     segments = [
         TranscriptSegmentOut(
             segment_id=str(s.id),
-            speaker=s.speaker or "Speaker 1",
+            speaker=s.speaker or UNKNOWN_SPEAKER,
             start=s.start_s,
             end=s.end_s,
             text=s.text,
@@ -350,7 +352,7 @@ def download_transcript(
     lines = []
     for s in meeting.segments:
         minutes, seconds = divmod(int(s.start_s), 60)
-        lines.append(f"[{minutes:02d}:{seconds:02d}] {s.speaker or 'Speaker 1'}: {s.text}")
+        lines.append(f"[{minutes:02d}:{seconds:02d}] {s.speaker or UNKNOWN_SPEAKER}: {s.text}")
     return PlainTextResponse(
         "\n".join(lines) + "\n",
         headers={"Content-Disposition": f'attachment; filename="transcript-{meeting.id}.txt"'},

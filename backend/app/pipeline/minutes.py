@@ -94,7 +94,9 @@ def enabled() -> bool:
 # Prompt
 # ---------------------------------------------------------------------------
 
-_TIMES = {"type": "array", "items": {"type": "string"}}
+# The maxItems limits stop a small model from listing forever: an answer that reaches
+# OLLAMA_NUM_PREDICT is cut off in the middle of the JSON and cannot be read.
+_TIMES = {"type": "array", "items": {"type": "string"}, "maxItems": 3}
 _POINT = {
     "type": "object",
     "properties": {"text": {"type": "string"}, "times": _TIMES},
@@ -103,19 +105,21 @@ _POINT = {
 SCHEMA = {
     "type": "object",
     "properties": {
-        "executive_summary": {"type": "array", "items": _POINT},
+        "executive_summary": {"type": "array", "items": _POINT, "maxItems": 5},
         "discussion_points": {
             "type": "array",
+            "maxItems": 8,
             "items": {
                 "type": "object",
                 "properties": {"topic": {"type": "string"}, "summary": {"type": "string"}, "times": _TIMES},
                 "required": ["topic", "summary", "times"],
             },
         },
-        "decisions": {"type": "array", "items": _POINT},
-        "open_questions": {"type": "array", "items": _POINT},
+        "decisions": {"type": "array", "items": _POINT, "maxItems": 8},
+        "open_questions": {"type": "array", "items": _POINT, "maxItems": 6},
         "action_items": {
             "type": "array",
+            "maxItems": 10,
             "items": {
                 "type": "object",
                 "properties": {
@@ -162,6 +166,12 @@ Return JSON with:
 - open_questions: list of {{text, times}}
 - action_items: list of {{task, owner, deadline, priority, times}}
 Use empty lists when there is nothing to report."""
+
+# Added to the end of the prompt for the second try, so Ollama can reuse its reading of the rest.
+RETRY_NOTE = """
+
+Your last answer could not be used. Keep this one short: only the most important points, at most
+4 per list and at most 2 times per statement."""
 
 
 def _timestamp(seconds: float) -> str:
@@ -243,7 +253,15 @@ def _chat(prompt: str) -> str:
         r.raise_for_status()
     except requests.RequestException as exc:
         raise PipelineError(f"The minutes model (Ollama) did not answer: {exc}") from exc
-    return r.json().get("message", {}).get("content", "")
+    data = r.json()
+    log.info(
+        "ollama: read %s tokens, wrote %s tokens in %.0fs, stopped because: %s",
+        data.get("prompt_eval_count"), data.get("eval_count"),
+        (data.get("total_duration") or 0) / 1e9, data.get("done_reason"),
+    )
+    if data.get("done_reason") == "length":
+        raise PipelineError("The minutes model's answer was too long and got cut off")
+    return data.get("message", {}).get("content", "")
 
 
 # ---------------------------------------------------------------------------
@@ -402,7 +420,7 @@ def generate_minutes(segments: list[SegmentRow]) -> Minutes:
         prompt = PROMPT.format(part_note=note, transcript=text)
         try:
             results.append(parse_minutes(_chat(prompt)))
-        except PipelineError:
-            log.warning("unreadable minutes for part %d, asking once more", i + 1)
-            results.append(parse_minutes(_chat(prompt)))
+        except PipelineError as exc:
+            log.warning("no usable minutes for part %d (%s), asking once more", i + 1, exc)
+            results.append(parse_minutes(_chat(prompt + RETRY_NOTE)))
     return ground_action_items(_merge(results), segments)
